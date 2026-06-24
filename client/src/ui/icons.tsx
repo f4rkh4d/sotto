@@ -1,0 +1,45 @@
+// Minimal line-icon set. Single source for all glyphs so stroke weight and
+// sizing stay consistent. No emojis anywhere in the product.
+type P = { size?: number; className?: string };
+const base = (size: number, className?: string) => ({
+  width: size, height: size, viewBox: "0 0 24 24", fill: "none",
+  stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const, className
+});
+
+export const IconLock = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><rect x="4.5" y="10.5" width="15" height="10" rx="2" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" /></svg>
+);
+export const IconLockOpen = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><rect x="4.5" y="10.5" width="15" height="10" rx="2" /><path d="M8 10.5V7a4 4 0 0 1 7.5-2" /></svg>
+);
+export const IconTimer = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><circle cx="12" cy="13" r="7.5" /><path d="M12 9.5V13l2.5 1.5M9.5 3h5" /></svg>
+);
+export const IconSend = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M5 12h13M12 5l7 7-7 7" /></svg>
+);
+export const IconShield = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z" /><path d="M9 12l2 2 4-4" /></svg>
+);
+export const IconLogout = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M14 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h8M16 12H9m7 0-3-3m3 3-3 3" /></svg>
+);
+export const IconPlus = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M12 5v14M5 12h14" /></svg>
+);
+export const IconClose = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M6 6l12 12M18 6 6 18" /></svg>
+);
+export const IconCheck = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+);
+export const IconChecks = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M2 12.5l4.5 4.5M11 12.5l4.5 4.5M9 13l8.5-8.5M22 6l-6 6" /></svg>
+);
+export const IconSettings = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M3 12h2.5M18.5 12H21M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></svg>
+);
+export const IconCopy = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>
+);

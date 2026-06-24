@@ -6,10 +6,18 @@ export const ready = (async () => { await _sodium.ready; sodium = _sodium; })();
 const b64 = (u: Uint8Array) => sodium.to_base64(u, sodium.base64_variants.ORIGINAL);
 const unb64 = (s: string) => sodium.from_base64(s, sodium.base64_variants.ORIGINAL);
 
+export const toB64 = (u: Uint8Array) => b64(u);
+export const fromB64 = (s: string) => unb64(s);
+
+/** Deterministic 32-byte hash of a string, returned as hex. */
+export function hashHex(input: string): string {
+  return sodium.to_hex(sodium.crypto_generichash(32, sodium.from_string(input)));
+}
+
 export async function deriveKeys(password: string, username: string) {
   await ready;
   // deterministic 16-byte salt from username so login reproduces the key
-  const salt = sodium.crypto_generichash(16, sodium.from_string("shepot:" + username));
+  const salt = sodium.crypto_generichash(16, sodium.from_string("sotto:" + username));
   const raw = sodium.crypto_pwhash(
     64, password, salt,
     sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,

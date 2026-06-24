@@ -1,5 +1,5 @@
 {
-  "name": "shepot",
+  "name": "sotto",
   "private": true,
   "type": "module",
   "workspaces": ["server", "client"]

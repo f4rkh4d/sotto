@@ -35,9 +35,11 @@ export function attachWs(server: Server, db: Db, secret: string) {
         conn = { ws, userId, username };
         online.set(userId, conn);
         send(ws, { t: "authed", userId });
-        // announce presence to everyone online
+        // announce this user to everyone else, and send the joiner the current roster
         for (const c of online.values()) {
-          if (c.userId !== userId) send(c.ws, { t: "presence", username, online: true });
+          if (c.userId === userId) continue;
+          send(c.ws, { t: "presence", username, online: true });
+          send(ws, { t: "presence", username: c.username, online: true });
         }
         // flush stored inbox
         for (const m of fetchInbox(db, userId)) {

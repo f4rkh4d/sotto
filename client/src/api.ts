@@ -70,8 +70,8 @@ export class WsClient {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(f));
     else if (f.t === "message") this.queue.push(f); // only normal messages queue
   }
-  sendMessage(to: string, ciphertext: string, nonce: string, ttl: number) {
-    this.raw({ t: "message", to, ciphertext, nonce, ttl });
+  sendMessage(to: string, ciphertext: string, nonce: string, ttl: number, id?: string) {
+    this.raw({ t: "message", to, ciphertext, nonce, ttl, id });
   }
   sendSecret(to: string, ciphertext: string, nonce: string, ttl: number) {
     this.raw({ t: "secret", to, ciphertext, nonce, ttl });

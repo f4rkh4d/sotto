@@ -1,5 +1,5 @@
 {
-  "name": "@shepot/client",
+  "name": "@sotto/client",
   "type": "module",
   "scripts": {
     "dev": "vite",

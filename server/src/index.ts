@@ -37,12 +37,12 @@ export function buildApp(db: Db, secret: string): FastifyInstance {
 
 const isEntry = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
 if (isEntry) {
-  const db = openDb(process.env.DB_PATH ?? "shepot.db");
+  const db = openDb(process.env.DB_PATH ?? "sotto.db");
   const secret = process.env.JWT_SECRET ?? "dev-secret-change-me";
   const app = buildApp(db, secret);
   const port = Number(process.env.PORT ?? 3300);
   app.listen({ port, host: "0.0.0.0" }).then(() => {
     attachWs(app.server, db, secret);
-    console.log(`shepot listening on ${port}`);
+    console.log(`sotto listening on ${port}`);
   });
 }

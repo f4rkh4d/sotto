@@ -1,30 +1,40 @@
 import { useState } from "react";
-import { register } from "../api.js";
-import { useStore } from "../store.js";
+import { register, type Session } from "../api.js";
+import { IconLock } from "./icons.js";
+import { AuthShell } from "./AuthShell.js";
 
-export function Register({ onSwitch }: { onSwitch: () => void }) {
-  const { setSession } = useStore();
+export function Register({ onAuthed, onSwitch }: { onAuthed: (s: Session) => void; onSwitch: () => void }) {
   const [username, setU] = useState(""); const [password, setP] = useState("");
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null);
-    try { setSession(await register(username.trim(), password)); }
-    catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+    try { onAuthed(await register(username.trim(), password)); }
+    catch (x: any) { setErr(x.message === "username taken" ? "That handle is taken." : x.message); }
+    finally { setBusy(false); }
   }
 
   return (
-    <div className="auth-wrap">
-      <form className="auth" onSubmit={submit}>
-        <div className="mark">shepot</div>
-        <h1>Speak in whispers.</h1>
-        <p className="tagline">End-to-end encrypted. No phone. No email. No trace.</p>
-        <input placeholder="username" value={username} onChange={e => setU(e.target.value)} autoFocus required />
-        <input placeholder="password" type="password" value={password} onChange={e => setP(e.target.value)} required />
-        {err && <div className="err">{err}</div>}
-        <button disabled={busy}>{busy ? "Forging your keys…" : "Create account"}</button>
+    <AuthShell
+      heading="Talk like no one is listening."
+      sub="Your keys are forged on this device and never leave it. We store ciphertext, nothing we could read."
+    >
+      <form className="auth-form" onSubmit={submit}>
+        <label>
+          <span>Handle</span>
+          <input placeholder="e.g. mara.k" value={username} onChange={e => setU(e.target.value)} autoFocus required />
+        </label>
+        <label>
+          <span>Password</span>
+          <input placeholder="Unlocks your keys" type="password" value={password} onChange={e => setP(e.target.value)} required />
+          <em className="hint">No recovery. Forget it and the keys are gone for good.</em>
+        </label>
+        {err && <div className="err" role="alert">{err}</div>}
+        <button className="primary" disabled={busy || !username || !password}>
+          <IconLock size={17} /> {busy ? "Forging keys" : "Create account"}
+        </button>
         <button type="button" className="link" onClick={onSwitch}>I already have an account</button>
       </form>
-    </div>
+    </AuthShell>
   );
 }

@@ -1,5 +1,5 @@
 {
-  "name": "@shepot/server",
+  "name": "@sotto/server",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
