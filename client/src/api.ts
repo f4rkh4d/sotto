@@ -70,11 +70,14 @@ export class WsClient {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(f));
     else if (f.t === "message") this.queue.push(f); // only normal messages queue
   }
-  sendMessage(to: string, ciphertext: string, nonce: string, ttl: number, id?: string) {
-    this.raw({ t: "message", to, ciphertext, nonce, ttl, id });
+  send(p: Omit<Extract<WsFrame, { t: "message" }>, "t">) {
+    this.raw({ t: "message", ...p });
   }
-  sendSecret(to: string, ciphertext: string, nonce: string, ttl: number) {
-    this.raw({ t: "secret", to, ciphertext, nonce, ttl });
+  sendSecret(p: Omit<Extract<WsFrame, { t: "secret" }>, "t">) {
+    this.raw({ t: "secret", ...p });
   }
-  sendTyping(to: string) { this.raw({ t: "typing", to }); }
+  sendInvite(to: string, groupId: string, name: string, members: string[]) {
+    this.raw({ t: "group-invite", to, groupId, name, members });
+  }
+  sendTyping(to: string, groupId?: string) { this.raw({ t: "typing", to, groupId }); }
 }

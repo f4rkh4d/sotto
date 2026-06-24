@@ -4,19 +4,32 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "./db.js";
 import { verifyJwt } from "./auth.js";
 import { getUserId, getUsername } from "./keys.js";
-import { storeMessage, fetchInbox, deleteMessage, purgeExpired } from "./messages.js";
-import type { WsFrame } from "../../shared/types.js";
+import {
+  storeMessage, fetchInbox, deleteMessage, purgeExpired,
+  storeInvite, fetchInvites, clearInvites
+} from "./messages.js";
+import type { WsFrame, MessagePayload } from "../../shared/types.js";
 
 interface Conn { ws: WebSocket; userId: number; username: string; }
 
 export function attachWs(server: Server, db: Db, secret: string) {
-  const wss = new WebSocketServer({ server, path: "/ws" });
+  const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 8 * 1024 * 1024 });
   const online = new Map<number, Conn>();
 
   const purge = setInterval(() => purgeExpired(db, Date.now()), 10_000);
   wss.on("close", () => clearInterval(purge));
 
   function send(ws: WebSocket, frame: WsFrame) { ws.send(JSON.stringify(frame)); }
+
+  // Build a delivery payload, stamping sender + timestamps.
+  function deliver(m: MessagePayload, from: string, to: string, id: string, createdAt: number): MessagePayload {
+    return {
+      id, to, from, kind: m.kind ?? "text",
+      ciphertext: m.ciphertext, nonce: m.nonce,
+      keyCipher: m.keyCipher, keyNonce: m.keyNonce, mime: m.mime,
+      ttl: m.ttl, groupId: m.groupId, groupName: m.groupName, createdAt
+    };
+  }
 
   wss.on("connection", (ws) => {
     let conn: Conn | null = null;
@@ -41,10 +54,19 @@ export function attachWs(server: Server, db: Db, secret: string) {
           send(c.ws, { t: "presence", username, online: true });
           send(ws, { t: "presence", username: c.username, online: true });
         }
-        // flush stored inbox
+        // flush pending group invites, then stored inbox
+        for (const inv of fetchInvites(db, userId)) {
+          send(ws, { t: "group-invite", to: username, groupId: inv.groupId, name: inv.name, members: inv.members });
+        }
+        clearInvites(db, userId);
         for (const m of fetchInbox(db, userId)) {
           const from = getUsername(db, m.senderId) ?? "?";
-          send(ws, { t: "message", id: m.id, to: username, from, ciphertext: m.ciphertext, nonce: m.nonce, ttl: 0, createdAt: m.createdAt });
+          send(ws, {
+            t: "message", id: m.id, to: username, from, kind: m.kind,
+            ciphertext: m.ciphertext, nonce: m.nonce,
+            keyCipher: m.keyCipher ?? undefined, keyNonce: m.keyNonce ?? undefined, mime: m.mime ?? undefined,
+            ttl: 0, groupId: m.groupId ?? undefined, groupName: m.groupName ?? undefined, createdAt: m.createdAt
+          });
         }
         return;
       }
@@ -55,11 +77,16 @@ export function attachWs(server: Server, db: Db, secret: string) {
           if (!recipientId) return send(ws, { t: "error", message: "unknown recipient" });
           const id = frame.id ?? randomUUID();
           const createdAt = Date.now();
-          storeMessage(db, { id, senderId: conn.userId, recipientId, ciphertext: frame.ciphertext, nonce: frame.nonce, ttl: frame.ttl, createdAt });
+          storeMessage(db, {
+            id, senderId: conn.userId, recipientId, kind: frame.kind ?? "text",
+            ciphertext: frame.ciphertext, nonce: frame.nonce,
+            keyCipher: frame.keyCipher, keyNonce: frame.keyNonce, mime: frame.mime,
+            groupId: frame.groupId, groupName: frame.groupName, ttl: frame.ttl, createdAt
+          });
           send(ws, { t: "ack", id });
           const peer = online.get(recipientId);
           if (peer) {
-            send(peer.ws, { t: "message", id, to: frame.to, from: conn.username, ciphertext: frame.ciphertext, nonce: frame.nonce, ttl: frame.ttl, createdAt });
+            send(peer.ws, { t: "message", ...deliver(frame, conn.username, frame.to, id, createdAt) });
             deleteMessage(db, id); // delivered live, do not keep
           }
           break;
@@ -67,14 +94,25 @@ export function attachWs(server: Server, db: Db, secret: string) {
         case "secret": {
           const recipientId = getUserId(db, frame.to);
           const peer = recipientId ? online.get(recipientId) : null;
-          if (peer) send(peer.ws, { t: "secret", to: frame.to, from: conn.username, ciphertext: frame.ciphertext, nonce: frame.nonce, ttl: frame.ttl });
+          if (peer) {
+            const id = frame.id ?? randomUUID();
+            send(peer.ws, { t: "secret", ...deliver(frame, conn.username, frame.to, id, Date.now()) });
+          }
           // offline -> dropped, never stored
+          break;
+        }
+        case "group-invite": {
+          const memberId = getUserId(db, frame.to);
+          if (!memberId) break;
+          const peer = online.get(memberId);
+          if (peer) send(peer.ws, { t: "group-invite", to: frame.to, from: conn.username, groupId: frame.groupId, name: frame.name, members: frame.members });
+          else storeInvite(db, { groupId: frame.groupId, memberId, name: frame.name, members: frame.members, createdAt: Date.now() });
           break;
         }
         case "typing": {
           const recipientId = getUserId(db, frame.to);
           const peer = recipientId ? online.get(recipientId) : null;
-          if (peer) send(peer.ws, { t: "typing", to: frame.to, from: conn.username });
+          if (peer) send(peer.ws, { t: "typing", to: frame.to, from: conn.username, groupId: frame.groupId });
           break;
         }
         default: break;

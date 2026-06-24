@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   deriveKeys, generateIdentity, wrapPrivateKey, unwrapPrivateKey,
-  encryptMessage, decryptMessage
+  encryptMessage, decryptMessage, sealBlob, unsealBlob, wrapKeyFor, unwrapKey, ready
 } from "../src/crypto.js";
 
 describe("crypto", () => {
@@ -25,5 +25,22 @@ describe("crypto", () => {
     const k1 = await deriveKeys("pw", "user");
     const k2 = await deriveKeys("pw", "user");
     expect(k1.authKey).toBe(k2.authKey);
+  });
+
+  it("seals a blob once and unwraps the key per recipient (image scheme)", async () => {
+    await ready;
+    const sender = await generateIdentity();
+    const bob = await generateIdentity();
+    const carol = await generateIdentity();
+    const bytes = new Uint8Array([9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 128]);
+    const sealed = sealBlob(bytes);
+    // same blob, different wrapped keys for each member
+    const toBob = wrapKeyFor(sealed.key, bob.publicKey, sender.privateKey);
+    const toCarol = wrapKeyFor(sealed.key, carol.publicKey, sender.privateKey);
+
+    const bobKey = unwrapKey(toBob.keyCipher, toBob.keyNonce, sender.publicKey, bob.privateKey);
+    const carolKey = unwrapKey(toCarol.keyCipher, toCarol.keyNonce, sender.publicKey, carol.privateKey);
+    expect(Array.from(unsealBlob(sealed.ciphertext, sealed.nonce, bobKey))).toEqual(Array.from(bytes));
+    expect(Array.from(unsealBlob(sealed.ciphertext, sealed.nonce, carolKey))).toEqual(Array.from(bytes));
   });
 });

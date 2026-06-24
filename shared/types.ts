@@ -14,13 +14,34 @@ export interface LoginResult {
 }
 export interface PublicKeyResult { username: string; publicKey: string; }
 
+// A chat message carried over the wire. For text, `ciphertext`/`nonce` is a
+// crypto_box of the body. For images, it is a secretbox of the image bytes and
+// `keyCipher`/`keyNonce` is the boxed symmetric key (hybrid scheme). `groupId`
+// routes the message to a group thread; absent means a 1:1 DM.
+export interface MessagePayload {
+  id?: string;
+  to: string;            // recipient handle (each group member gets their own copy)
+  from?: string;         // sender handle (filled by server)
+  kind?: "text" | "image";
+  ciphertext: string;
+  nonce: string;
+  keyCipher?: string;    // image only: boxed symmetric key
+  keyNonce?: string;
+  mime?: string;         // image only
+  ttl: number;
+  groupId?: string;
+  groupName?: string;
+  createdAt?: number;
+}
+
 // WS frames (discriminated union on `t`)
 export type WsFrame =
   | { t: "auth"; jwt: string }
   | { t: "authed"; userId: number }
   | { t: "presence"; username: string; online: boolean }
-  | { t: "message"; id?: string; to: string; from?: string; ciphertext: string; nonce: string; ttl: number; createdAt?: number }
-  | { t: "secret"; to: string; from?: string; ciphertext: string; nonce: string; ttl: number }
+  | ({ t: "message" } & MessagePayload)
+  | ({ t: "secret" } & MessagePayload)
+  | { t: "group-invite"; to: string; from?: string; groupId: string; name: string; members: string[] }
   | { t: "ack"; id: string }
-  | { t: "typing"; to: string; from?: string }
+  | { t: "typing"; to: string; from?: string; groupId?: string }
   | { t: "error"; message: string };

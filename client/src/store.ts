@@ -3,17 +3,26 @@ import type { Session } from "./api.js";
 
 export interface ChatMessage {
   id: string; from: string; to: string; text: string;
+  kind: "text" | "image";
+  imageUrl?: string; mime?: string;
   mine: boolean; secret: boolean; expiresAt: number | null; createdAt: number;
   status?: "sent" | "delivered";
 }
+export interface Group { id: string; name: string; members: string[]; }
+
+export type Conv =
+  | { kind: "dm"; id: string; peer: string; peerKey: string }
+  | { kind: "group"; id: string; group: Group };
+
 export interface StoreState {
   session: Session | null;
   logout: () => void;
   partnerKeys: Map<string, string>;     // username -> publicKey b64
-  messages: Map<string, ChatMessage[]>; // peer username -> messages
-  unread: Map<string, number>;          // peer username -> unread count
+  groups: Map<string, Group>;           // groupId -> group
+  messages: Map<string, ChatMessage[]>; // convId (handle or "g:<id>") -> messages
+  unread: Map<string, number>;          // convId -> unread count
   online: Set<string>;                  // usernames currently online
-  typing: Set<string>;                  // peers currently typing
+  typing: Map<string, Set<string>>;     // convId -> set of peers typing
 }
 export const StoreContext = createContext<StoreState | null>(null);
 export function useStore(): StoreState {
@@ -22,7 +31,7 @@ export function useStore(): StoreState {
   return s;
 }
 
-/** Most recent activity timestamp for a peer, for sorting the conversation list. */
+/** Most recent activity timestamp for a conversation, for sorting the list. */
 export function lastActivity(messages: ChatMessage[]): number {
   return messages.length ? messages[messages.length - 1].createdAt : 0;
 }

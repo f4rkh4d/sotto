@@ -53,3 +53,28 @@ export function decryptMessage(ciphertext: string, nonce: string, senderPubB64: 
   const pt = sodium.crypto_box_open_easy(unb64(ciphertext), unb64(nonce), unb64(senderPubB64), recipientPriv);
   return sodium.to_string(pt);
 }
+
+// --- hybrid scheme for binary attachments (images) ---
+// Seal the bytes once under a random symmetric key, then wrap that small key to
+// each recipient's public key. For groups the heavy blob is encrypted only once.
+
+export function sealBlob(bytes: Uint8Array) {
+  const key = sodium.crypto_secretbox_keygen();
+  const nonce = sodium.randombytes_buf(sodium.crypto_secretbox_NONCEBYTES);
+  const ct = sodium.crypto_secretbox_easy(bytes, nonce, key);
+  return { key, ciphertext: b64(ct), nonce: b64(nonce) };
+}
+
+export function unsealBlob(ciphertext: string, nonce: string, key: Uint8Array): Uint8Array {
+  return sodium.crypto_secretbox_open_easy(unb64(ciphertext), unb64(nonce), key);
+}
+
+export function wrapKeyFor(key: Uint8Array, recipientPubB64: string, senderPriv: Uint8Array) {
+  const nonce = sodium.randombytes_buf(sodium.crypto_box_NONCEBYTES);
+  const kc = sodium.crypto_box_easy(key, nonce, unb64(recipientPubB64), senderPriv);
+  return { keyCipher: b64(kc), keyNonce: b64(nonce) };
+}
+
+export function unwrapKey(keyCipher: string, keyNonce: string, senderPubB64: string, recipientPriv: Uint8Array): Uint8Array {
+  return sodium.crypto_box_open_easy(unb64(keyCipher), unb64(keyNonce), unb64(senderPubB64), recipientPriv);
+}

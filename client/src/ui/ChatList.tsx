@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { useStore, lastActivity } from "../store.js";
+import { useStore, lastActivity, type Conv, type Group } from "../store.js";
 import { WsClient, fetchPublicKey } from "../api.js";
-import { decryptMessage } from "../crypto.js";
+import { decryptMessage, unwrapKey, unsealBlob } from "../crypto.js";
+import { bytesToObjectUrl } from "../lib/image.js";
 import { relativeTime } from "../lib/time.js";
+import { groupConvId, isGroupConv, groupIdOf } from "../lib/conversation.js";
+import { loadThemeId } from "../lib/theme.js";
 import { ChatView } from "./ChatView.js";
 import { VerifyModal } from "./VerifyModal.js";
 import { SettingsModal } from "./SettingsModal.js";
+import { NewGroupModal } from "./NewGroupModal.js";
 import { Avatar } from "./Avatar.js";
-import { loadThemeId } from "../lib/theme.js";
-import { IconSettings, IconPlus } from "./icons.js";
+import { IconSettings, IconPlus, IconUsers } from "./icons.js";
+import type { WsFrame } from "../../../shared/types.js";
 
 export function ChatList() {
   const store = useStore();
@@ -17,6 +21,7 @@ export function ChatList() {
   const [active, setActive] = useState<string | null>(null);
   const [verifyPeer, setVerifyPeer] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [groupOpen, setGroupOpen] = useState(false);
   const [themeId, setThemeId] = useState(loadThemeId());
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -26,45 +31,77 @@ export function ChatList() {
   const activeRef = useRef<string | null>(null);
   activeRef.current = active;
 
+  function bump() { force(n => n + 1); }
+
+  async function ensureKey(handle: string): Promise<string | null> {
+    if (store.partnerKeys.has(handle)) return store.partnerKeys.get(handle)!;
+    try { const k = (await fetchPublicKey(handle)).publicKey; store.partnerKeys.set(handle, k); return k; }
+    catch { return null; }
+  }
+
   useEffect(() => {
     const ws = new WsClient(session.jwt);
     wsRef.current = ws;
-    ws.onFrame(async (f) => {
+    ws.onFrame(async (f: WsFrame) => {
       if (f.t === "presence") {
         if (f.online) store.online.add(f.username); else store.online.delete(f.username);
-        force(n => n + 1);
+        bump();
       }
       if (f.t === "ack") {
         for (const list of store.messages.values()) {
-          const m = list.find(x => x.id === f.id);
-          if (m && m.status === "sent") { m.status = "delivered"; force(n => n + 1); break; }
+          const m = list.find(x => x.id === f.id || f.id.startsWith(x.id + "#"));
+          if (m && m.status === "sent") { m.status = "delivered"; bump(); break; }
         }
       }
+      if (f.t === "group-invite") {
+        store.groups.set(f.groupId, { id: f.groupId, name: f.name, members: f.members });
+        const cid = groupConvId(f.groupId);
+        if (!store.messages.has(cid)) store.messages.set(cid, []);
+        for (const m of f.members) if (m !== session.username) ensureKey(m);
+        bump();
+      }
       if (f.t === "typing" && f.from) {
-        const from = f.from;
-        store.typing.add(from);
-        const prev = typingTimers.current.get(from);
+        const cid = f.groupId ? groupConvId(f.groupId) : f.from;
+        const set = store.typing.get(cid) ?? new Set<string>();
+        set.add(f.from); store.typing.set(cid, set);
+        const tk = `${cid}:${f.from}`;
+        const prev = typingTimers.current.get(tk);
         if (prev) clearTimeout(prev);
-        typingTimers.current.set(from, setTimeout(() => { store.typing.delete(from); force(n => n + 1); }, 3500));
-        force(n => n + 1);
+        typingTimers.current.set(tk, setTimeout(() => {
+          store.typing.get(cid)?.delete(f.from!); bump();
+        }, 3500));
+        bump();
       }
       if (f.t === "message" || f.t === "secret") {
         const from = f.from!;
-        if (!store.partnerKeys.has(from)) {
-          try { store.partnerKeys.set(from, (await fetchPublicKey(from)).publicKey); } catch { return; }
+        const senderKey = await ensureKey(from);
+        if (!senderKey) return;
+        const cid = f.groupId ? groupConvId(f.groupId) : from;
+        if (f.groupId && !store.groups.has(f.groupId)) {
+          store.groups.set(f.groupId, { id: f.groupId, name: f.groupName ?? "Group", members: [from, session.username] });
         }
-        store.typing.delete(from);
-        let text = "Cannot decrypt this message.";
-        try { text = decryptMessage(f.ciphertext, f.nonce, store.partnerKeys.get(from)!, session.privateKey); } catch { /* keep fallback */ }
-        const list = store.messages.get(from) ?? [];
+        store.typing.get(cid)?.delete(from);
+
+        let kind: "text" | "image" = "text"; let text = ""; let imageUrl: string | undefined; let mime: string | undefined;
+        try {
+          if (f.kind === "image" && f.keyCipher && f.keyNonce && f.mime) {
+            const key = unwrapKey(f.keyCipher, f.keyNonce, senderKey, session.privateKey);
+            const bytes = unsealBlob(f.ciphertext, f.nonce, key);
+            kind = "image"; mime = f.mime; imageUrl = bytesToObjectUrl(bytes, mime);
+          } else {
+            text = decryptMessage(f.ciphertext, f.nonce, senderKey, session.privateKey);
+          }
+        } catch { text = "Cannot decrypt this message."; }
+
+        const list = store.messages.get(cid) ?? [];
         list.push({
-          id: (f as any).id ?? crypto.randomUUID(), from, to: session.username, text,
+          id: (f as any).id ?? crypto.randomUUID(), from, to: cid, text, kind, imageUrl, mime,
           mine: false, secret: f.t === "secret",
           expiresAt: f.ttl > 0 ? Date.now() + f.ttl * 1000 : null, createdAt: Date.now()
         });
-        store.messages.set(from, list);
-        if (activeRef.current !== from) store.unread.set(from, (store.unread.get(from) ?? 0) + 1);
-        force(n => n + 1);
+        store.messages.set(cid, list);
+        if (activeRef.current !== cid) store.unread.set(cid, (store.unread.get(cid) ?? 0) + 1);
+        bump();
       }
     });
     ws.connect();
@@ -74,24 +111,49 @@ export function ChatList() {
   async function openPeer(name: string) {
     const n = name.trim().replace(/^@/, "");
     if (!n || n === session.username) return;
-    if (!store.partnerKeys.has(n)) {
-      try { store.partnerKeys.set(n, (await fetchPublicKey(n)).publicKey); }
-      catch { setErr(`No one goes by @${n}.`); return; }
-    }
+    if (!(await ensureKey(n))) { setErr(`No one goes by @${n}.`); return; }
     if (!store.messages.has(n)) store.messages.set(n, []);
     store.unread.delete(n);
     setActive(n); setPeer(""); setAdding(false); setErr(null);
   }
 
-  function select(u: string) { store.unread.delete(u); setActive(u); force(n => n + 1); }
+  function createGroup(name: string, members: string[]) {
+    const gid = crypto.randomUUID();
+    const all = Array.from(new Set([session.username, ...members]));
+    const group: Group = { id: gid, name, members: all };
+    store.groups.set(gid, group);
+    const cid = groupConvId(gid);
+    store.messages.set(cid, []);
+    for (const m of all) if (m !== session.username) wsRef.current?.sendInvite(m, gid, name, all);
+    setGroupOpen(false); setActive(cid); bump();
+  }
 
-  const peers = [...store.messages.keys()].sort(
+  function select(cid: string) { store.unread.delete(cid); setActive(cid); bump(); }
+
+  const convs = [...store.messages.keys()].sort(
     (a, b) => lastActivity(store.messages.get(b)!) - lastActivity(store.messages.get(a)!)
   );
   const now = Date.now();
-
   const totalUnread = [...store.unread.values()].reduce((a, b) => a + b, 0);
   useEffect(() => { document.title = totalUnread > 0 ? `(${totalUnread}) Sotto` : "Sotto - speak in confidence"; }, [totalUnread]);
+
+  function buildConv(cid: string): Conv | null {
+    if (isGroupConv(cid)) {
+      const g = store.groups.get(groupIdOf(cid)); if (!g) return null;
+      return { kind: "group", id: cid, group: g };
+    }
+    const key = store.partnerKeys.get(cid); if (!key) return null;
+    return { kind: "dm", id: cid, peer: cid, peerKey: key };
+  }
+  const activeConv = active ? buildConv(active) : null;
+
+  function lastPreview(cid: string): string {
+    const list = store.messages.get(cid)!; const last = list[list.length - 1];
+    if (!last) return "No messages yet";
+    const body = last.kind === "image" ? "Photo" : last.text;
+    const grp = isGroupConv(cid);
+    return (last.mine ? "You: " : grp ? `${last.from}: ` : "") + body;
+  }
 
   return (
     <div className="shell">
@@ -104,40 +166,49 @@ export function ChatList() {
           <button className="icon-btn" title="Settings" onClick={() => setSettingsOpen(true)} aria-label="Settings"><IconSettings /></button>
         </header>
 
-        {adding ? (
-          <div className="newchat">
-            <input autoFocus placeholder="@handle" value={peer}
-                   onChange={e => { setPeer(e.target.value); setErr(null); }}
-                   onKeyDown={e => { if (e.key === "Enter") openPeer(peer); if (e.key === "Escape") { setAdding(false); setErr(null); } }} />
-            <button className="primary sm" onClick={() => openPeer(peer)}>Start</button>
-          </div>
-        ) : (
-          <button className="newchat-trigger" onClick={() => setAdding(true)}><IconPlus size={16} /> New conversation</button>
-        )}
+        <div className="side-actions">
+          {adding ? (
+            <div className="newchat">
+              <input autoFocus placeholder="@handle" value={peer}
+                     onChange={e => { setPeer(e.target.value); setErr(null); }}
+                     onKeyDown={e => { if (e.key === "Enter") openPeer(peer); if (e.key === "Escape") { setAdding(false); setErr(null); } }} />
+              <button className="primary sm" onClick={() => openPeer(peer)}>Start</button>
+            </div>
+          ) : (
+            <>
+              <button className="newchat-trigger" onClick={() => setAdding(true)}><IconPlus size={16} /> New chat</button>
+              <button className="newchat-trigger" onClick={() => setGroupOpen(true)}><IconUsers size={16} /> New group</button>
+            </>
+          )}
+        </div>
         {err && <div className="err side-err">{err}</div>}
 
         <ul className="peers">
-          {peers.length === 0 && !adding && (
+          {convs.length === 0 && !adding && (
             <li className="peers-empty">
               <p>Quiet here.</p>
-              <span>Start a conversation by handle to begin.</span>
+              <span>Start a chat or a group to begin.</span>
             </li>
           )}
-          {peers.map(u => {
-            const msgs = store.messages.get(u)!;
-            const last = msgs[msgs.length - 1];
-            const unread = store.unread.get(u) ?? 0;
+          {convs.map((cid, i) => {
+            const grp = isGroupConv(cid);
+            const g = grp ? store.groups.get(groupIdOf(cid)) : null;
+            const name = grp ? (g?.name ?? "Group") : "@" + cid;
+            const unread = store.unread.get(cid) ?? 0;
+            const last = store.messages.get(cid)!.slice(-1)[0];
+            const typing = (store.typing.get(cid)?.size ?? 0) > 0;
             return (
-              <li key={u} className={`peer-row ${u === active ? "active" : ""}`} onClick={() => select(u)}
-                  style={{ ["--i" as any]: peers.indexOf(u) }}>
-                <Avatar seed={store.partnerKeys.get(u) ?? u} size={40} online={store.online.has(u)} />
+              <li key={cid} className={`peer-row ${cid === active ? "active" : ""}`} onClick={() => select(cid)}
+                  style={{ ["--i" as any]: i }}>
+                {grp
+                  ? <span className="group-ava"><IconUsers size={18} /></span>
+                  : <Avatar seed={store.partnerKeys.get(cid) ?? cid} size={40} online={store.online.has(cid)} />}
                 <div className="peer-body">
-                  <div className="peer-top"><span className="peer-name">@{u}</span>
+                  <div className="peer-top"><span className="peer-name">{name}</span>
                     {last && <span className="peer-time">{relativeTime(last.createdAt, now)}</span>}</div>
                   <div className="peer-bottom">
                     <span className="peer-last">
-                      {store.typing.has(u) ? <em className="typing-text">typing…</em>
-                        : last ? (last.mine ? "You: " : "") + last.text : "No messages yet"}
+                      {typing ? <em className="typing-text">typing…</em> : lastPreview(cid)}
                     </span>
                     {unread > 0 && <span className="badge">{unread}</span>}
                   </div>
@@ -150,11 +221,9 @@ export function ChatList() {
       </aside>
 
       <main className="main">
-        {active && wsRef.current ? (
-          <ChatView
-            peer={active} ws={wsRef.current} peerKey={store.partnerKeys.get(active)!}
-            onChange={() => force(n => n + 1)} onVerify={() => setVerifyPeer(active)}
-          />
+        {activeConv && wsRef.current ? (
+          <ChatView conv={activeConv} ws={wsRef.current}
+            onChange={bump} onVerify={() => activeConv.kind === "dm" && setVerifyPeer(activeConv.peer)} />
         ) : (
           <div className="empty">
             <div className="empty-mark">sotto</div>
@@ -167,9 +236,8 @@ export function ChatList() {
         <VerifyModal me={session.username} peer={verifyPeer} myKey={session.publicKey}
           peerKey={store.partnerKeys.get(verifyPeer)!} onClose={() => setVerifyPeer(null)} />
       )}
-      {settingsOpen && (
-        <SettingsModal themeId={themeId} onTheme={setThemeId} onClose={() => setSettingsOpen(false)} />
-      )}
+      {settingsOpen && <SettingsModal themeId={themeId} onTheme={setThemeId} onClose={() => setSettingsOpen(false)} />}
+      {groupOpen && <NewGroupModal onCreate={createGroup} onClose={() => setGroupOpen(false)} />}
     </div>
   );
 }

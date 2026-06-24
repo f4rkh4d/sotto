@@ -43,3 +43,9 @@ export const IconSettings = ({ size = 18, className }: P) => (
 export const IconCopy = ({ size = 18, className }: P) => (
   <svg {...base(size, className)}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>
 );
+export const IconImage = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="M5 18l5-5 3.5 3.5L16 14l3 4" /></svg>
+);
+export const IconUsers = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><circle cx="9" cy="9" r="3" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 6.2a3 3 0 0 1 0 5.6M17.5 19a5.5 5.5 0 0 0-2.2-4.4" /></svg>
+);
