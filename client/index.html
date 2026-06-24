@@ -2,18 +2,55 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="description" content="Sotto - an end-to-end encrypted messenger. No phone, no email, no trace." />
-    <title>Sotto - speak in confidence</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0b0b0d" />
+
+    <title>Sotto - end-to-end encrypted messenger</title>
+    <meta name="description" content="Sotto is an end-to-end encrypted messenger. Register with a handle, no phone or email. Encrypted groups, disappearing messages, and secret chats - the server only ever sees ciphertext." />
+    <link rel="canonical" href="https://sotto.my/" />
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sotto" />
+    <meta property="og:title" content="Sotto - end-to-end encrypted messenger" />
+    <meta property="og:description" content="Encrypted messaging with no phone and no email. Groups, disappearing messages, secret chats. The server only ever sees ciphertext." />
+    <meta property="og:url" content="https://sotto.my/" />
+    <meta property="og:image" content="https://sotto.my/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Sotto - end-to-end encrypted messenger" />
+    <meta name="twitter:description" content="Encrypted messaging with no phone and no email. Groups, disappearing messages, secret chats." />
+    <meta name="twitter:image" content="https://sotto.my/og.png" />
+
     <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Sotto",
+        "url": "https://sotto.my/",
+        "applicationCategory": "CommunicationApplication",
+        "operatingSystem": "Web",
+        "description": "End-to-end encrypted messenger with no phone or email, encrypted groups, disappearing messages and secret chats.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>Sotto is an end-to-end encrypted messenger and needs JavaScript enabled.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

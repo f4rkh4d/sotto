@@ -156,7 +156,7 @@ export function ChatList() {
   }
 
   return (
-    <div className="shell">
+    <div className={`shell ${active ? "show-chat" : "show-list"}`}>
       <aside className="sidebar">
         <header className="side-head">
           <div className="me">
@@ -222,7 +222,7 @@ export function ChatList() {
 
       <main className="main">
         {activeConv && wsRef.current ? (
-          <ChatView conv={activeConv} ws={wsRef.current}
+          <ChatView conv={activeConv} ws={wsRef.current} onBack={() => setActive(null)}
             onChange={bump} onVerify={() => activeConv.kind === "dm" && setVerifyPeer(activeConv.peer)} />
         ) : (
           <div className="empty">

@@ -41,8 +41,9 @@ if (isEntry) {
   const secret = process.env.JWT_SECRET ?? "dev-secret-change-me";
   const app = buildApp(db, secret);
   const port = Number(process.env.PORT ?? 3300);
-  app.listen({ port, host: "0.0.0.0" }).then(() => {
+  const host = process.env.HOST ?? "0.0.0.0";
+  app.listen({ port, host }).then(() => {
     attachWs(app.server, db, secret);
-    console.log(`sotto listening on ${port}`);
+    console.log(`sotto listening on ${host}:${port}`);
   });
 }

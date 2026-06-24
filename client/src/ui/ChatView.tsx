@@ -6,13 +6,13 @@ import { clockTime, secondsLeft, dayLabel } from "../lib/time.js";
 import type { WsClient } from "../api.js";
 import { Avatar } from "./Avatar.js";
 import {
-  IconLock, IconLockOpen, IconShield, IconSend, IconTimer, IconCheck, IconChecks, IconImage, IconUsers
+  IconLock, IconLockOpen, IconShield, IconSend, IconTimer, IconCheck, IconChecks, IconImage, IconUsers, IconBack
 } from "./icons.js";
 
 const TTLS = [{ label: "Off", v: 0 }, { label: "10s", v: 10 }, { label: "1m", v: 60 }, { label: "1h", v: 3600 }, { label: "1d", v: 86400 }];
 
-export function ChatView({ conv, ws, onChange, onVerify }:
-  { conv: Conv; ws: WsClient; onChange: () => void; onVerify: () => void }) {
+export function ChatView({ conv, ws, onChange, onVerify, onBack }:
+  { conv: Conv; ws: WsClient; onChange: () => void; onVerify: () => void; onBack: () => void }) {
   const store = useStore(); const session = store.session!;
   const [text, setText] = useState(""); const [ttl, setTtl] = useState(0); const [secret, setSecret] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -103,6 +103,7 @@ export function ChatView({ conv, ws, onChange, onVerify }:
     <div className={`chat ${secret ? "secret-mode" : ""}`}>
       <header className="chat-head">
         <div className="chat-who">
+          <button className="back-btn" onClick={onBack} aria-label="Back"><IconBack size={20} /></button>
           {isGroup
             ? <span className="group-ava"><IconUsers size={18} /></span>
             : <Avatar seed={avatarSeed} size={36} online={store.online.has((conv as any).peer)} />}
@@ -117,10 +118,10 @@ export function ChatView({ conv, ws, onChange, onVerify }:
           </div>
         </div>
         <div className="chat-actions">
-          {!isGroup && <button className="ghost-btn" onClick={onVerify} title="Verify safety number"><IconShield size={16} /> Verify</button>}
+          {!isGroup && <button className="ghost-btn" onClick={onVerify} title="Verify safety number"><IconShield size={16} /> <span className="btn-label">Verify</span></button>}
           {!isGroup && (
-            <button className={`ghost-btn ${secret ? "on" : ""}`} onClick={() => setSecret(s => !s)}>
-              {secret ? <IconLock size={16} /> : <IconLockOpen size={16} />} {secret ? "Secret" : "Secret off"}
+            <button className={`ghost-btn ${secret ? "on" : ""}`} onClick={() => setSecret(s => !s)} title="Secret chat">
+              {secret ? <IconLock size={16} /> : <IconLockOpen size={16} />} <span className="btn-label">{secret ? "Secret" : "Secret off"}</span>
             </button>
           )}
         </div>

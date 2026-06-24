@@ -29,6 +29,10 @@ export function AuthShell({ heading, sub, children }: { heading: string; sub: st
         </ul>
       </section>
       <section className="auth-panel">
+        <div className="auth-mobilebrand">
+          <span className="mark">sotto</span>
+          <span className="mark-note">voce</span>
+        </div>
         <div className="panel-inner">{children}</div>
         <footer className="panel-foot">No phone. No email. No tracking.</footer>
       </section>

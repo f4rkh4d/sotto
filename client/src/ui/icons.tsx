@@ -49,3 +49,6 @@ export const IconImage = ({ size = 18, className }: P) => (
 export const IconUsers = ({ size = 18, className }: P) => (
   <svg {...base(size, className)}><circle cx="9" cy="9" r="3" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 6.2a3 3 0 0 1 0 5.6M17.5 19a5.5 5.5 0 0 0-2.2-4.4" /></svg>
 );
+export const IconBack = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M15 5l-7 7 7 7" /></svg>
+);
