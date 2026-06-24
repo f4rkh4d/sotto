@@ -1,0 +1,16 @@
+import type { Db } from "./db.js";
+
+export function getPublicKey(db: Db, username: string) {
+  const row = db.prepare(`
+    SELECT u.username, k.public_key FROM users u JOIN keys k ON k.user_id = u.id WHERE u.username = ?
+  `).get(username) as any;
+  return row ? { username: row.username, publicKey: row.public_key } : null;
+}
+export function getUserId(db: Db, username: string): number | null {
+  const row = db.prepare("SELECT id FROM users WHERE username = ?").get(username) as any;
+  return row ? row.id : null;
+}
+export function getUsername(db: Db, userId: number): string | null {
+  const row = db.prepare("SELECT username FROM users WHERE id = ?").get(userId) as any;
+  return row ? row.username : null;
+}

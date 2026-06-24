@@ -1,0 +1,80 @@
+import { ready, deriveKeys, generateIdentity, wrapPrivateKey, unwrapPrivateKey } from "./crypto.js";
+import type { LoginResult, PublicKeyResult, WsFrame } from "../../shared/types.js";
+
+export interface Session { jwt: string; username: string; publicKey: string; privateKey: Uint8Array; }
+
+export async function register(username: string, password: string): Promise<Session> {
+  await ready;
+  const { authKey, wrapKey } = await deriveKeys(password, username);
+  const id = await generateIdentity();
+  const wrapped = wrapPrivateKey(id.privateKey, wrapKey);
+  const res = await fetch("/api/register", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username, authKey, publicKey: id.publicKey, ...wrapped })
+  });
+  if (!res.ok) throw new Error((await res.json()).error ?? "register failed");
+  const { jwt } = await res.json();
+  return { jwt, username, publicKey: id.publicKey, privateKey: id.privateKey };
+}
+
+export async function login(username: string, password: string): Promise<Session> {
+  await ready;
+  const { authKey, wrapKey } = await deriveKeys(password, username);
+  const res = await fetch("/api/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username, authKey })
+  });
+  if (!res.ok) throw new Error("invalid credentials");
+  const data = await res.json() as LoginResult;
+  const privateKey = unwrapPrivateKey(data.encryptedPrivateKey, data.nonce, wrapKey);
+  const keyRes = await fetchPublicKey(username);
+  return { jwt: data.jwt, username, publicKey: keyRes.publicKey, privateKey };
+}
+
+export async function fetchPublicKey(username: string): Promise<PublicKeyResult> {
+  const res = await fetch(`/api/users/${encodeURIComponent(username)}/key`);
+  if (!res.ok) throw new Error("user not found");
+  return res.json();
+}
+
+export function backoffDelay(attempt: number): number {
+  return Math.min(1000 * 2 ** attempt, 30000);
+}
+
+export class WsClient {
+  private ws?: WebSocket;
+  private attempt = 0;
+  private queue: WsFrame[] = [];
+  private handlers: ((f: WsFrame) => void)[] = [];
+  constructor(private jwt: string) {}
+
+  connect() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    this.ws = new WebSocket(`${proto}://${location.host}/ws`);
+    this.ws.onopen = () => {
+      this.attempt = 0;
+      this.raw({ t: "auth", jwt: this.jwt });
+      for (const f of this.queue.splice(0)) this.raw(f);
+    };
+    this.ws.onmessage = (e) => {
+      const f = JSON.parse(e.data) as WsFrame;
+      this.handlers.forEach(h => h(f));
+    };
+    this.ws.onclose = () => {
+      const d = backoffDelay(this.attempt++);
+      setTimeout(() => this.connect(), d);
+    };
+  }
+  onFrame(cb: (f: WsFrame) => void) { this.handlers.push(cb); }
+  private raw(f: WsFrame) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(f));
+    else if (f.t === "message") this.queue.push(f); // only normal messages queue
+  }
+  sendMessage(to: string, ciphertext: string, nonce: string, ttl: number) {
+    this.raw({ t: "message", to, ciphertext, nonce, ttl });
+  }
+  sendSecret(to: string, ciphertext: string, nonce: string, ttl: number) {
+    this.raw({ t: "secret", to, ciphertext, nonce, ttl });
+  }
+  sendTyping(to: string) { this.raw({ t: "typing", to }); }
+}

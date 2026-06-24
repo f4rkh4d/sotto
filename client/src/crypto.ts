@@ -1,0 +1,47 @@
+import _sodium from "libsodium-wrappers-sumo";
+
+let sodium: typeof _sodium;
+export const ready = (async () => { await _sodium.ready; sodium = _sodium; })();
+
+const b64 = (u: Uint8Array) => sodium.to_base64(u, sodium.base64_variants.ORIGINAL);
+const unb64 = (s: string) => sodium.from_base64(s, sodium.base64_variants.ORIGINAL);
+
+export async function deriveKeys(password: string, username: string) {
+  await ready;
+  // deterministic 16-byte salt from username so login reproduces the key
+  const salt = sodium.crypto_generichash(16, sodium.from_string("shepot:" + username));
+  const raw = sodium.crypto_pwhash(
+    64, password, salt,
+    sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
+    sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
+    sodium.crypto_pwhash_ALG_ARGON2ID13
+  );
+  return { authKey: b64(raw.slice(0, 32)), wrapKey: raw.slice(32, 64) };
+}
+
+export async function generateIdentity() {
+  await ready;
+  const kp = sodium.crypto_box_keypair();
+  return { publicKey: b64(kp.publicKey), privateKey: kp.privateKey };
+}
+
+export function wrapPrivateKey(privateKey: Uint8Array, wrapKey: Uint8Array) {
+  const nonce = sodium.randombytes_buf(sodium.crypto_secretbox_NONCEBYTES);
+  const ct = sodium.crypto_secretbox_easy(privateKey, nonce, wrapKey);
+  return { encryptedPrivateKey: b64(ct), nonce: b64(nonce) };
+}
+
+export function unwrapPrivateKey(encryptedPrivateKey: string, nonce: string, wrapKey: Uint8Array) {
+  return sodium.crypto_secretbox_open_easy(unb64(encryptedPrivateKey), unb64(nonce), wrapKey);
+}
+
+export function encryptMessage(text: string, recipientPubB64: string, senderPriv: Uint8Array) {
+  const nonce = sodium.randombytes_buf(sodium.crypto_box_NONCEBYTES);
+  const ct = sodium.crypto_box_easy(sodium.from_string(text), nonce, unb64(recipientPubB64), senderPriv);
+  return { ciphertext: b64(ct), nonce: b64(nonce) };
+}
+
+export function decryptMessage(ciphertext: string, nonce: string, senderPubB64: string, recipientPriv: Uint8Array) {
+  const pt = sodium.crypto_box_open_easy(unb64(ciphertext), unb64(nonce), unb64(senderPubB64), recipientPriv);
+  return sodium.to_string(pt);
+}

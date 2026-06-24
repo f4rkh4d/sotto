@@ -1,0 +1,6 @@
+{
+  "name": "shepot",
+  "private": true,
+  "type": "module",
+  "workspaces": ["server", "client"]
+}
