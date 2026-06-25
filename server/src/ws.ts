@@ -27,7 +27,7 @@ export function attachWs(server: Server, db: Db, secret: string) {
       id, to, from, kind: m.kind ?? "text",
       ciphertext: m.ciphertext, nonce: m.nonce,
       keyCipher: m.keyCipher, keyNonce: m.keyNonce, mime: m.mime,
-      ttl: m.ttl, groupId: m.groupId, groupName: m.groupName, createdAt
+      ttl: m.ttl, groupId: m.groupId, groupName: m.groupName, replyToId: m.replyToId, createdAt
     };
   }
 
@@ -65,7 +65,8 @@ export function attachWs(server: Server, db: Db, secret: string) {
             t: "message", id: m.id, to: username, from, kind: m.kind,
             ciphertext: m.ciphertext, nonce: m.nonce,
             keyCipher: m.keyCipher ?? undefined, keyNonce: m.keyNonce ?? undefined, mime: m.mime ?? undefined,
-            ttl: 0, groupId: m.groupId ?? undefined, groupName: m.groupName ?? undefined, createdAt: m.createdAt
+            ttl: 0, groupId: m.groupId ?? undefined, groupName: m.groupName ?? undefined,
+            replyToId: m.replyToId ?? undefined, createdAt: m.createdAt
           });
         }
         return;
@@ -81,7 +82,7 @@ export function attachWs(server: Server, db: Db, secret: string) {
             id, senderId: conn.userId, recipientId, kind: frame.kind ?? "text",
             ciphertext: frame.ciphertext, nonce: frame.nonce,
             keyCipher: frame.keyCipher, keyNonce: frame.keyNonce, mime: frame.mime,
-            groupId: frame.groupId, groupName: frame.groupName, ttl: frame.ttl, createdAt
+            groupId: frame.groupId, groupName: frame.groupName, replyToId: frame.replyToId, ttl: frame.ttl, createdAt
           });
           send(ws, { t: "ack", id });
           const peer = online.get(recipientId);
@@ -113,6 +114,12 @@ export function attachWs(server: Server, db: Db, secret: string) {
           const recipientId = getUserId(db, frame.to);
           const peer = recipientId ? online.get(recipientId) : null;
           if (peer) send(peer.ws, { t: "typing", to: frame.to, from: conn.username, groupId: frame.groupId });
+          break;
+        }
+        case "reaction": {
+          const recipientId = getUserId(db, frame.to);
+          const peer = recipientId ? online.get(recipientId) : null;
+          if (peer) send(peer.ws, { t: "reaction", to: frame.to, from: conn.username, msgId: frame.msgId, emoji: frame.emoji, remove: frame.remove, groupId: frame.groupId });
           break;
         }
         default: break;

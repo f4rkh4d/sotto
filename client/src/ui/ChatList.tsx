@@ -35,9 +35,16 @@ export function ChatList() {
 
   async function ensureKey(handle: string): Promise<string | null> {
     if (store.partnerKeys.has(handle)) return store.partnerKeys.get(handle)!;
-    try { const k = (await fetchPublicKey(handle)).publicKey; store.partnerKeys.set(handle, k); return k; }
-    catch { return null; }
+    try {
+      const r = await fetchPublicKey(handle);
+      store.partnerKeys.set(handle, r.publicKey);
+      store.profiles.set(handle, { style: r.genStyle, accent: r.genAccent });
+      return r.publicKey;
+    } catch { return null; }
   }
+
+  const pcfg = (h: string) => ({ style: store.profiles.get(h)?.style, accent: store.profiles.get(h)?.accent, label: h });
+  const mecfg = { style: session.genStyle, accent: session.genAccent, label: session.username };
 
   useEffect(() => {
     const ws = new WsClient(session.jwt);
@@ -59,6 +66,13 @@ export function ChatList() {
         if (!store.messages.has(cid)) store.messages.set(cid, []);
         for (const m of f.members) if (m !== session.username) ensureKey(m);
         bump();
+      }
+      if (f.t === "reaction" && f.from) {
+        const list = store.reactions.get(f.msgId) ?? [];
+        const idx = list.findIndex(r => r.from === f.from && r.emoji === f.emoji);
+        if (f.remove) { if (idx >= 0) list.splice(idx, 1); }
+        else if (idx < 0) list.push({ emoji: f.emoji, from: f.from });
+        store.reactions.set(f.msgId, list); bump();
       }
       if (f.t === "typing" && f.from) {
         const cid = f.groupId ? groupConvId(f.groupId) : f.from;
@@ -96,6 +110,7 @@ export function ChatList() {
         const list = store.messages.get(cid) ?? [];
         list.push({
           id: (f as any).id ?? crypto.randomUUID(), from, to: cid, text, kind, imageUrl, mime,
+          replyToId: (f as any).replyToId,
           mine: false, secret: f.t === "secret",
           expiresAt: f.ttl > 0 ? Date.now() + f.ttl * 1000 : null, createdAt: Date.now()
         });
@@ -160,7 +175,7 @@ export function ChatList() {
       <aside className="sidebar">
         <header className="side-head">
           <div className="me">
-            <Avatar seed={session.publicKey} size={34} online />
+            <Avatar seed={session.publicKey} {...mecfg} size={34} online />
             <span className="me-name">@{session.username}</span>
           </div>
           <button className="icon-btn" title="Settings" onClick={() => setSettingsOpen(true)} aria-label="Settings"><IconSettings /></button>
@@ -202,7 +217,7 @@ export function ChatList() {
                   style={{ ["--i" as any]: i }}>
                 {grp
                   ? <span className="group-ava"><IconUsers size={18} /></span>
-                  : <Avatar seed={store.partnerKeys.get(cid) ?? cid} size={40} online={store.online.has(cid)} />}
+                  : <Avatar seed={store.partnerKeys.get(cid) ?? cid} {...pcfg(cid)} size={40} online={store.online.has(cid)} />}
                 <div className="peer-body">
                   <div className="peer-top"><span className="peer-name">{name}</span>
                     {last && <span className="peer-time">{relativeTime(last.createdAt, now)}</span>}</div>

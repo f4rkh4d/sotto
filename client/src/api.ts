@@ -1,7 +1,10 @@
 import { ready, deriveKeys, generateIdentity, wrapPrivateKey, unwrapPrivateKey } from "./crypto.js";
 import type { LoginResult, PublicKeyResult, WsFrame } from "../../shared/types.js";
 
-export interface Session { jwt: string; username: string; publicKey: string; privateKey: Uint8Array; }
+export interface Session {
+  jwt: string; username: string; publicKey: string; privateKey: Uint8Array;
+  genStyle?: string; genAccent?: number;
+}
 
 export async function register(username: string, password: string): Promise<Session> {
   await ready;
@@ -28,13 +31,20 @@ export async function login(username: string, password: string): Promise<Session
   const data = await res.json() as LoginResult;
   const privateKey = unwrapPrivateKey(data.encryptedPrivateKey, data.nonce, wrapKey);
   const keyRes = await fetchPublicKey(username);
-  return { jwt: data.jwt, username, publicKey: keyRes.publicKey, privateKey };
+  return { jwt: data.jwt, username, publicKey: keyRes.publicKey, privateKey, genStyle: keyRes.genStyle, genAccent: keyRes.genAccent };
 }
 
 export async function fetchPublicKey(username: string): Promise<PublicKeyResult> {
   const res = await fetch(`/api/users/${encodeURIComponent(username)}/key`);
   if (!res.ok) throw new Error("user not found");
   return res.json();
+}
+
+export async function saveProfile(jwt: string, genStyle: string, genAccent: number): Promise<void> {
+  await fetch("/api/profile", {
+    method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${jwt}` },
+    body: JSON.stringify({ genStyle, genAccent })
+  });
 }
 
 export function backoffDelay(attempt: number): number {
@@ -80,4 +90,7 @@ export class WsClient {
     this.raw({ t: "group-invite", to, groupId, name, members });
   }
   sendTyping(to: string, groupId?: string) { this.raw({ t: "typing", to, groupId }); }
+  sendReaction(to: string, msgId: string, emoji: string, remove: boolean, groupId?: string) {
+    this.raw({ t: "reaction", to, msgId, emoji, remove, groupId });
+  }
 }

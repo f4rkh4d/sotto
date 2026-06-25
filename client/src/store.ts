@@ -5,9 +5,11 @@ export interface ChatMessage {
   id: string; from: string; to: string; text: string;
   kind: "text" | "image";
   imageUrl?: string; mime?: string;
+  replyToId?: string;
   mine: boolean; secret: boolean; expiresAt: number | null; createdAt: number;
   status?: "sent" | "delivered";
 }
+export interface Reaction { emoji: string; from: string; }
 export interface Group { id: string; name: string; members: string[]; }
 
 export type Conv =
@@ -17,9 +19,12 @@ export type Conv =
 export interface StoreState {
   session: Session | null;
   logout: () => void;
+  updateProfile: (style: string, accent: number) => void;
   partnerKeys: Map<string, string>;     // username -> publicKey b64
+  profiles: Map<string, { style?: string; accent?: number }>; // username -> avatar config
   groups: Map<string, Group>;           // groupId -> group
   messages: Map<string, ChatMessage[]>; // convId (handle or "g:<id>") -> messages
+  reactions: Map<string, Reaction[]>;   // msgId -> reactions
   unread: Map<string, number>;          // convId -> unread count
   online: Set<string>;                  // usernames currently online
   typing: Map<string, Set<string>>;     // convId -> set of peers typing

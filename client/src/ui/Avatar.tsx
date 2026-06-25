@@ -1,8 +1,12 @@
 import { useMemo } from "react";
-import { identiconUri } from "../lib/identicon.js";
+import { avatarUri, type AvatarStyle } from "../lib/avatar.js";
 
-export function Avatar({ seed, size = 38, online }: { seed: string; size?: number; online?: boolean }) {
-  const uri = useMemo(() => identiconUri(seed || "?", size), [seed, size]);
+export function Avatar({ seed, style, accent, label, size = 38, online }:
+  { seed: string; style?: string; accent?: number; label?: string; size?: number; online?: boolean }) {
+  const uri = useMemo(
+    () => avatarUri(seed || "?", { style: style as AvatarStyle, accent, label }, size),
+    [seed, style, accent, label, size]
+  );
   return (
     <span className="avatar" style={{ width: size, height: size }}>
       <img src={uri} width={size} height={size} alt="" draggable={false} />

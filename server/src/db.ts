@@ -11,6 +11,8 @@ export function openDb(path: string): Db {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT UNIQUE NOT NULL,
       auth_hash TEXT NOT NULL,
+      gen_style TEXT,
+      gen_accent INTEGER,
       created_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS keys (
@@ -31,6 +33,7 @@ export function openDb(path: string): Db {
       mime TEXT,
       group_id TEXT,
       group_name TEXT,
+      reply_to_id TEXT,
       ttl_expires_at INTEGER,
       created_at INTEGER NOT NULL
     );
@@ -50,12 +53,17 @@ export function openDb(path: string): Db {
 
 // Add columns introduced after the first release to pre-existing databases.
 function migrate(db: Db): void {
-  const cols = new Set((db.prepare("PRAGMA table_info(messages)").all() as any[]).map(c => c.name));
-  const add = (name: string, decl: string) => { if (!cols.has(name)) db.exec(`ALTER TABLE messages ADD COLUMN ${name} ${decl}`); };
-  add("kind", "TEXT NOT NULL DEFAULT 'text'");
-  add("key_cipher", "TEXT");
-  add("key_nonce", "TEXT");
-  add("mime", "TEXT");
-  add("group_id", "TEXT");
-  add("group_name", "TEXT");
+  const mcols = new Set((db.prepare("PRAGMA table_info(messages)").all() as any[]).map(c => c.name));
+  const addMsg = (name: string, decl: string) => { if (!mcols.has(name)) db.exec(`ALTER TABLE messages ADD COLUMN ${name} ${decl}`); };
+  addMsg("kind", "TEXT NOT NULL DEFAULT 'text'");
+  addMsg("key_cipher", "TEXT");
+  addMsg("key_nonce", "TEXT");
+  addMsg("mime", "TEXT");
+  addMsg("group_id", "TEXT");
+  addMsg("group_name", "TEXT");
+  addMsg("reply_to_id", "TEXT");
+  const ucols = new Set((db.prepare("PRAGMA table_info(users)").all() as any[]).map(c => c.name));
+  const addUser = (name: string, decl: string) => { if (!ucols.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${decl}`); };
+  addUser("gen_style", "TEXT");
+  addUser("gen_accent", "INTEGER");
 }

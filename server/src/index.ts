@@ -2,10 +2,10 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import type { Db } from "./db.js";
 import { openDb } from "./db.js";
-import { registerUser, loginUser } from "./auth.js";
-import { getPublicKey } from "./keys.js";
+import { registerUser, loginUser, verifyJwt } from "./auth.js";
+import { getPublicKey, setProfile } from "./keys.js";
 import { attachWs } from "./ws.js";
-import type { RegisterBody, LoginBody } from "../../shared/types.js";
+import type { RegisterBody, LoginBody, ProfileBody } from "../../shared/types.js";
 
 export function buildApp(db: Db, secret: string): FastifyInstance {
   const app = Fastify({ logger: false });
@@ -30,6 +30,20 @@ export function buildApp(db: Db, secret: string): FastifyInstance {
     const k = getPublicKey(db, username);
     if (!k) return reply.code(404).send({ error: "not found" });
     return k;
+  });
+
+  app.post("/api/profile", async (req, reply) => {
+    const auth = req.headers.authorization;
+    const token = auth?.startsWith("Bearer ") ? auth.slice(7) : null;
+    if (!token) return reply.code(401).send({ error: "unauthorized" });
+    let userId: number;
+    try { userId = verifyJwt(token, secret).userId; }
+    catch { return reply.code(401).send({ error: "unauthorized" }); }
+    const body = req.body as ProfileBody;
+    const style = String(body.genStyle ?? "grid").slice(0, 16);
+    const accent = Math.max(0, Math.min(359, Math.round(Number(body.genAccent ?? 0))));
+    setProfile(db, userId, style, accent);
+    return { ok: true };
   });
 
   return app;

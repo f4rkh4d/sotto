@@ -12,7 +12,13 @@ export interface LoginResult {
   encryptedPrivateKey: string;
   nonce: string;
 }
-export interface PublicKeyResult { username: string; publicKey: string; }
+export interface PublicKeyResult {
+  username: string;
+  publicKey: string;
+  genStyle?: string;   // generative avatar style id
+  genAccent?: number;  // generative avatar hue 0-359
+}
+export interface ProfileBody { genStyle: string; genAccent: number; }
 
 // A chat message carried over the wire. For text, `ciphertext`/`nonce` is a
 // crypto_box of the body. For images, it is a secretbox of the image bytes and
@@ -31,6 +37,7 @@ export interface MessagePayload {
   ttl: number;
   groupId?: string;
   groupName?: string;
+  replyToId?: string;    // id of the message this one replies to (preview rebuilt locally, never plaintext on wire)
   createdAt?: number;
 }
 
@@ -44,4 +51,5 @@ export type WsFrame =
   | { t: "group-invite"; to: string; from?: string; groupId: string; name: string; members: string[] }
   | { t: "ack"; id: string }
   | { t: "typing"; to: string; from?: string; groupId?: string }
+  | { t: "reaction"; to: string; from?: string; msgId: string; emoji: string; remove?: boolean; groupId?: string }
   | { t: "error"; message: string };

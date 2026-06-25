@@ -2,25 +2,31 @@ import { useState } from "react";
 import { useStore } from "../store.js";
 import { Avatar } from "./Avatar.js";
 import { THEMES, applyTheme } from "../lib/theme.js";
+import { AVATAR_STYLES, type AvatarStyle } from "../lib/avatar.js";
 import { IconClose, IconCopy, IconCheck, IconLogout } from "./icons.js";
 
 function shortKey(k: string): string {
   return k.length > 20 ? `${k.slice(0, 10)}…${k.slice(-8)}` : k;
 }
+const ACCENTS = [158, 200, 222, 264, 320, 350, 28, 45];
+const STYLE_NAMES: Record<AvatarStyle, string> = { grid: "Grid", gradient: "Gradient", rings: "Rings", initials: "Initials" };
 
 export function SettingsModal({ themeId, onTheme, onClose }:
   { themeId: string; onTheme: (id: string) => void; onClose: () => void }) {
   const store = useStore();
   const session = store.session!;
   const [copied, setCopied] = useState<string | null>(null);
+  const style = (session.genStyle as AvatarStyle) ?? "grid";
+  const accent = session.genAccent;
 
   function copy(label: string, value: string) {
     navigator.clipboard?.writeText(value).then(() => {
       setCopied(label); setTimeout(() => setCopied(null), 1400);
     }).catch(() => { /* clipboard blocked */ });
   }
-
-  function pick(id: string) { applyTheme(id); onTheme(id); }
+  function pickTheme(id: string) { applyTheme(id); onTheme(id); }
+  function setStyle(s: AvatarStyle) { store.updateProfile(s, accent ?? ACCENTS[0]); }
+  function setAccent(a: number) { store.updateProfile(style, a); }
 
   return (
     <div className="modal-scrim" onClick={onClose}>
@@ -31,13 +37,32 @@ export function SettingsModal({ themeId, onTheme, onClose }:
         </header>
 
         <div className="set-profile">
-          <Avatar seed={session.publicKey} size={56} online />
+          <Avatar seed={session.publicKey} style={style} accent={accent} label={session.username} size={56} online />
           <div className="set-id">
             <div className="set-handle">@{session.username}</div>
             <button className="copy-row" onClick={() => copy("handle", session.username)}>
               {copied === "handle" ? <><IconCheck size={14} /> Copied</> : <><IconCopy size={14} /> Copy handle</>}
             </button>
           </div>
+        </div>
+
+        <div className="set-block">
+          <span className="set-label">Avatar</span>
+          <div className="avatar-styles">
+            {AVATAR_STYLES.map(s => (
+              <button key={s} className={`avatar-style ${s === style ? "active" : ""}`} onClick={() => setStyle(s)} title={STYLE_NAMES[s]}>
+                <Avatar seed={session.publicKey} style={s} accent={accent} label={session.username} size={48} />
+                <span>{STYLE_NAMES[s]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="accent-row">
+            {ACCENTS.map(a => (
+              <button key={a} className={`accent-dot ${a === accent ? "active" : ""}`} onClick={() => setAccent(a)}
+                style={{ background: `hsl(${a} 60% 55%)` }} aria-label={`accent ${a}`} />
+            ))}
+          </div>
+          <p className="set-note">Your avatar is generated on your device and shared as a tiny style hint - no image is uploaded.</p>
         </div>
 
         <div className="set-block">
@@ -50,10 +75,10 @@ export function SettingsModal({ themeId, onTheme, onClose }:
         </div>
 
         <div className="set-block">
-          <span className="set-label">Appearance</span>
+          <span className="set-label">Theme</span>
           <div className="theme-grid">
             {THEMES.map(t => (
-              <button key={t.id} className={`theme-card ${t.id === themeId ? "active" : ""}`} onClick={() => pick(t.id)}>
+              <button key={t.id} className={`theme-card ${t.id === themeId ? "active" : ""}`} onClick={() => pickTheme(t.id)}>
                 <span className="theme-swatch" style={{ background: t.swatch.bg }}>
                   <span style={{ background: t.swatch.panel }} />
                   <span style={{ background: t.swatch.accent }} />

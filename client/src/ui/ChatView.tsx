@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore, type Conv, type ChatMessage } from "../store.js";
 import { encryptMessage, sealBlob, wrapKeyFor } from "../crypto.js";
 import { fileToEncodedImage, bytesToObjectUrl } from "../lib/image.js";
@@ -6,17 +6,24 @@ import { clockTime, secondsLeft, dayLabel } from "../lib/time.js";
 import type { WsClient } from "../api.js";
 import { Avatar } from "./Avatar.js";
 import {
-  IconLock, IconLockOpen, IconShield, IconSend, IconTimer, IconCheck, IconChecks, IconImage, IconUsers, IconBack
+  IconLock, IconLockOpen, IconShield, IconSend, IconTimer, IconCheck, IconChecks,
+  IconImage, IconUsers, IconBack, IconReply, IconSmile, IconClose
 } from "./icons.js";
 
 const TTLS = [{ label: "Off", v: 0 }, { label: "10s", v: 10 }, { label: "1m", v: 60 }, { label: "1h", v: 3600 }, { label: "1d", v: 86400 }];
+const QUICK = ["❤️", "👍", "😂", "🔥", "😮", "😢", "🙏", "🎉"];
+const PICKER = ["😀","😂","🥹","😍","😎","🤔","😴","😭","😡","👍","👎","🙏","👏","🙌","🔥","✨","❤️","🧡","💜","💙","💚","🤍","🎉","🎁","✅","❌","⚡","💡","📎","📷","🎧","🍕","☕","🌙","⭐","💯","👀","🤝","🫶","🤯"];
 
 export function ChatView({ conv, ws, onChange, onVerify, onBack }:
   { conv: Conv; ws: WsClient; onChange: () => void; onVerify: () => void; onBack: () => void }) {
   const store = useStore(); const session = store.session!;
   const [text, setText] = useState(""); const [ttl, setTtl] = useState(0); const [secret, setSecret] = useState(false);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [reactFor, setReactFor] = useState<string | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const taRef = useRef<HTMLTextAreaElement>(null);
   const lastTyped = useRef(0);
   const [, tick] = useState(0);
 
@@ -24,20 +31,22 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
 
   const isGroup = conv.kind === "group";
   const title = isGroup ? conv.group.name : "@" + conv.peer;
-  const avatarSeed = isGroup ? "group:" + conv.id : (conv as any).peerKey;
-  const recipients = isGroup ? conv.group.members.filter(m => m !== session.username) : [(conv as any).peer as string];
+  const peer = isGroup ? "" : (conv as any).peer as string;
+  const peerKey = isGroup ? "" : (conv as any).peerKey as string;
+  const avatarSeed = isGroup ? "group:" + conv.id : peerKey;
+  const pp = isGroup ? null : store.profiles.get(peer);
+  const recipients = isGroup ? conv.group.members.filter(m => m !== session.username) : [peer];
   const typingSet = store.typing.get(conv.id) ?? new Set<string>();
 
   const now = Date.now();
   const all = (store.messages.get(conv.id) ?? []).filter(m => !m.expiresAt || m.expiresAt > now);
+  const byId = useMemo(() => { const m = new Map<string, ChatMessage>(); for (const x of all) m.set(x.id, x); return m; }, [all]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [all.length, typingSet.size]);
+  useEffect(() => { if (reactFor) { const h = () => setReactFor(null); window.addEventListener("click", h); return () => window.removeEventListener("click", h); } }, [reactFor]);
 
   function emitTyping() {
     const t = Date.now();
-    if (t - lastTyped.current > 1500) {
-      lastTyped.current = t;
-      for (const r of recipients) ws.sendTyping(r, isGroup ? conv.id : undefined);
-    }
+    if (t - lastTyped.current > 1500) { lastTyped.current = t; for (const r of recipients) ws.sendTyping(r, isGroup ? conv.id : undefined); }
   }
 
   function pushLocal(m: Omit<ChatMessage, "to" | "from" | "mine">) {
@@ -50,28 +59,23 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
     const body = text.trim(); if (!body) return;
     const effTtl = secret ? (ttl || 30) : ttl;
     const id = crypto.randomUUID();
+    const replyToId = replyTo?.id;
     for (const r of recipients) {
       const key = store.partnerKeys.get(r); if (!key) continue;
       const enc = encryptMessage(body, key, session.privateKey);
       const payload = {
         to: r, ciphertext: enc.ciphertext, nonce: enc.nonce, ttl: effTtl,
-        id: recipients.length > 1 ? `${id}#${r}` : id,
+        id: recipients.length > 1 ? `${id}#${r}` : id, replyToId,
         groupId: isGroup ? conv.id.slice(2) : undefined, groupName: isGroup ? conv.group.name : undefined
       };
       if (secret) ws.sendSecret(payload); else ws.send(payload);
     }
-    pushLocal({
-      id, text: body, kind: "text", secret,
-      expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now,
-      status: secret ? undefined : "sent"
-    });
-    setText("");
+    pushLocal({ id, text: body, kind: "text", replyToId, secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
+    setText(""); setReplyTo(null); setEmojiOpen(false);
   }
 
   async function sendImage(file: File) {
-    let img;
-    try { img = await fileToEncodedImage(file); }
-    catch (e: any) { alert(e.message); return; }
+    let img; try { img = await fileToEncodedImage(file); } catch (e: any) { alert(e.message); return; }
     const sealed = sealBlob(img.bytes);
     const effTtl = secret ? (ttl || 30) : ttl;
     const id = crypto.randomUUID();
@@ -86,17 +90,34 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
       };
       if (secret) ws.sendSecret(payload); else ws.send(payload);
     }
-    pushLocal({
-      id, text: "", kind: "image", imageUrl: bytesToObjectUrl(img.bytes, img.mime), mime: img.mime,
-      secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now,
-      status: secret ? undefined : "sent"
-    });
+    pushLocal({ id, text: "", kind: "image", imageUrl: bytesToObjectUrl(img.bytes, img.mime), mime: img.mime, secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
   }
 
-  function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0]; if (f) sendImage(f); e.target.value = "";
+  function toggleReaction(msg: ChatMessage, emoji: string) {
+    setReactFor(null);
+    const list = store.reactions.get(msg.id) ?? [];
+    const idx = list.findIndex(r => r.from === session.username && r.emoji === emoji);
+    const remove = idx >= 0;
+    if (remove) list.splice(idx, 1); else list.push({ emoji, from: session.username });
+    store.reactions.set(msg.id, list);
+    for (const r of recipients) ws.sendReaction(r, msg.id, emoji, remove, isGroup ? conv.id.slice(2) : undefined);
+    onChange();
   }
 
+  function insertEmoji(e: string) {
+    const ta = taRef.current;
+    if (!ta) { setText(t => t + e); return; }
+    const s = ta.selectionStart ?? text.length, en = ta.selectionEnd ?? text.length;
+    setText(text.slice(0, s) + e + text.slice(en));
+    requestAnimationFrame(() => { ta.focus(); ta.selectionStart = ta.selectionEnd = s + e.length; });
+  }
+
+  function quotePreview(m: ChatMessage | undefined): { who: string; body: string } | null {
+    if (!m) return null;
+    return { who: m.mine ? "You" : "@" + m.from, body: m.kind === "image" ? "Photo" : m.text };
+  }
+
+  function onPickFile(e: React.ChangeEvent<HTMLInputElement>) { const f = e.target.files?.[0]; if (f) sendImage(f); e.target.value = ""; }
   const typingNames = [...typingSet];
 
   return (
@@ -106,14 +127,14 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
           <button className="back-btn" onClick={onBack} aria-label="Back"><IconBack size={20} /></button>
           {isGroup
             ? <span className="group-ava"><IconUsers size={18} /></span>
-            : <Avatar seed={avatarSeed} size={36} online={store.online.has((conv as any).peer)} />}
+            : <Avatar seed={avatarSeed} style={pp?.style} accent={pp?.accent} label={peer} size={36} online={store.online.has(peer)} />}
           <div>
             <div className="chat-name">{title}</div>
             <div className="chat-status">
               {typingNames.length
                 ? <span className="typing-text">{isGroup ? `${typingNames[0]} is typing…` : "typing…"}</span>
                 : isGroup ? `${conv.group.members.length} members`
-                : store.online.has((conv as any).peer) ? "online" : "offline"}
+                : store.online.has(peer) ? "online" : "offline"}
             </div>
           </div>
         </div>
@@ -137,8 +158,8 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
       <div className="messages">
         {all.length === 0 && (
           <div className="thread-empty">
-            {isGroup ? <span className="group-ava lg"><IconUsers size={26} /></span> : <Avatar seed={avatarSeed} size={56} />}
-            <p>{isGroup ? `${conv.group.name} - ${conv.group.members.length} members` : `This is the start of your conversation with @${(conv as any).peer}.`}</p>
+            {isGroup ? <span className="group-ava lg"><IconUsers size={26} /></span> : <Avatar seed={avatarSeed} style={pp?.style} accent={pp?.accent} label={peer} size={56} />}
+            <p>{isGroup ? `${conv.group.name} - ${conv.group.members.length} members` : `This is the start of your conversation with @${peer}.`}</p>
             <span>Everything you send is encrypted to {isGroup ? "each member" : "their"} key{isGroup ? "s" : " alone"}.</span>
           </div>
         )}
@@ -147,40 +168,83 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
           const grouped = prev && prev.mine === m.mine && prev.from === m.from && m.createdAt - prev.createdAt < 60_000;
           const newDay = !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
           const showSender = isGroup && !m.mine && (!grouped || newDay);
+          const quote = quotePreview(m.replyToId ? byId.get(m.replyToId) : undefined);
+          const reactions = store.reactions.get(m.id) ?? [];
+          const grouptByEmoji = reactions.reduce((acc, r) => {
+            const e = acc.get(r.emoji) ?? { count: 0, mine: false };
+            e.count++; if (r.from === session.username) e.mine = true; acc.set(r.emoji, e); return acc;
+          }, new Map<string, { count: number; mine: boolean }>());
+          const spp = isGroup ? store.profiles.get(m.from) : pp;
           return (
             <div key={m.id}>
               {newDay && <div className="day-sep"><span>{dayLabel(m.createdAt)}</span></div>}
               <div className={`row ${m.mine ? "mine" : "theirs"} ${grouped && !newDay ? "grouped" : ""}`}>
                 {isGroup && !m.mine && (
-                  <span className="row-ava">{(!grouped || newDay) ? <Avatar seed={store.partnerKeys.get(m.from) ?? m.from} size={28} /> : null}</span>
+                  <span className="row-ava">{(!grouped || newDay) ? <Avatar seed={store.partnerKeys.get(m.from) ?? m.from} style={spp?.style} accent={spp?.accent} label={m.from} size={28} /> : null}</span>
                 )}
-                <div className={`bubble ${m.secret ? "secret" : ""} ${m.kind === "image" ? "has-image" : ""}`}>
-                  {showSender && <span className="bubble-sender">@{m.from}</span>}
-                  {m.kind === "image" && m.imageUrl && <img className="bubble-img" src={m.imageUrl} alt="" loading="lazy" />}
-                  {m.text && <span className="bubble-text">{m.text}</span>}
-                  <span className="bubble-meta">
-                    {m.expiresAt && <span className="countdown"><IconTimer size={12} /> {secondsLeft(m.expiresAt, now)}s</span>}
-                    <span className="bubble-time">{clockTime(m.createdAt)}</span>
-                    {m.mine && m.status && (m.status === "delivered"
-                      ? <IconChecks size={14} className="tick done" />
-                      : <IconCheck size={14} className="tick" />)}
-                  </span>
+                <div className="bubble-wrap">
+                  <div className={`bubble ${m.secret ? "secret" : ""} ${m.kind === "image" ? "has-image" : ""}`}>
+                    {showSender && <span className="bubble-sender">@{m.from}</span>}
+                    {quote && <span className="quote"><b>{quote.who}</b>{quote.body}</span>}
+                    {m.kind === "image" && m.imageUrl && <img className="bubble-img" src={m.imageUrl} alt="" loading="lazy" />}
+                    {m.text && <span className="bubble-text">{m.text}</span>}
+                    <span className="bubble-meta">
+                      {m.expiresAt && <span className="countdown"><IconTimer size={12} /> {secondsLeft(m.expiresAt, now)}s</span>}
+                      <span className="bubble-time">{clockTime(m.createdAt)}</span>
+                      {m.mine && m.status && (m.status === "delivered" ? <IconChecks size={14} className="tick done" /> : <IconCheck size={14} className="tick" />)}
+                    </span>
+                  </div>
+                  <div className="msg-tools">
+                    <button title="React" onClick={e => { e.stopPropagation(); setReactFor(reactFor === m.id ? null : m.id); }}><IconSmile size={15} /></button>
+                    <button title="Reply" onClick={() => { setReplyTo(m); taRef.current?.focus(); }}><IconReply size={15} /></button>
+                  </div>
+                  {reactFor === m.id && (
+                    <div className="react-bar" onClick={e => e.stopPropagation()}>
+                      {QUICK.map(e => <button key={e} onClick={() => toggleReaction(m, e)}>{e}</button>)}
+                    </div>
+                  )}
+                  {grouptByEmoji.size > 0 && (
+                    <div className={`reactions ${m.mine ? "mine" : ""}`}>
+                      {[...grouptByEmoji].map(([e, info]) => (
+                        <button key={e} className={`reaction ${info.mine ? "mine" : ""}`} onClick={() => toggleReaction(m, e)}>
+                          {e} {info.count > 1 && <span>{info.count}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
           );
         })}
         {typingNames.length > 0 && (
-          <div className="row theirs">
-            <div className="bubble typing-bubble"><span /><span /><span /></div>
-          </div>
+          <div className="row theirs"><div className="bubble typing-bubble"><span /><span /><span /></div></div>
         )}
         <div ref={endRef} />
       </div>
 
+      {replyTo && (
+        <div className="reply-chip">
+          <IconReply size={15} />
+          <div className="reply-chip-body">
+            <b>{replyTo.mine ? "You" : "@" + replyTo.from}</b>
+            <span>{replyTo.kind === "image" ? "Photo" : replyTo.text}</span>
+          </div>
+          <button className="icon-btn" onClick={() => setReplyTo(null)} aria-label="Cancel reply"><IconClose size={16} /></button>
+        </div>
+      )}
+
       <footer className="composer">
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPickFile} />
         <button className="compose-icon" title="Send image" onClick={() => fileRef.current?.click()}><IconImage size={18} /></button>
+        <div className="emoji-wrap">
+          <button className={`compose-icon ${emojiOpen ? "on" : ""}`} title="Emoji" onClick={() => setEmojiOpen(o => !o)}><IconSmile size={18} /></button>
+          {emojiOpen && (
+            <div className="emoji-picker" onMouseLeave={() => setEmojiOpen(false)}>
+              {PICKER.map(e => <button key={e} onClick={() => insertEmoji(e)}>{e}</button>)}
+            </div>
+          )}
+        </div>
         <label className="ttl-select" title="Disappearing timer">
           <IconTimer size={16} />
           <select value={ttl} onChange={e => setTtl(Number(e.target.value))}>
@@ -188,7 +252,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
           </select>
         </label>
         <textarea
-          className="compose-input" rows={1} value={text} placeholder={secret ? "Secret message" : `Message ${title}`}
+          ref={taRef} className="compose-input" rows={1} value={text} placeholder={secret ? "Secret message" : `Message ${title}`}
           onChange={e => { setText(e.target.value); emitTyping(); }}
           onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText(); } }}
         />

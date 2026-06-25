@@ -5,7 +5,7 @@ export interface StoredMessage {
   kind: "text" | "image";
   ciphertext: string; nonce: string;
   keyCipher: string | null; keyNonce: string | null; mime: string | null;
-  groupId: string | null; groupName: string | null;
+  groupId: string | null; groupName: string | null; replyToId: string | null;
   ttlExpiresAt: number | null; createdAt: number;
 }
 
@@ -14,7 +14,7 @@ export interface StoreInput {
   kind?: "text" | "image";
   ciphertext: string; nonce: string;
   keyCipher?: string | null; keyNonce?: string | null; mime?: string | null;
-  groupId?: string | null; groupName?: string | null;
+  groupId?: string | null; groupName?: string | null; replyToId?: string | null;
   ttl: number; createdAt: number;
 }
 
@@ -25,11 +25,11 @@ export function ttlExpiresAt(ttlSeconds: number, now: number): number | null {
 export function storeMessage(db: Db, m: StoreInput): void {
   const exp = ttlExpiresAt(m.ttl, m.createdAt);
   db.prepare(`INSERT INTO messages
-    (id,sender_id,recipient_id,kind,ciphertext,nonce,key_cipher,key_nonce,mime,group_id,group_name,ttl_expires_at,created_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    (id,sender_id,recipient_id,kind,ciphertext,nonce,key_cipher,key_nonce,mime,group_id,group_name,reply_to_id,ttl_expires_at,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(m.id, m.senderId, m.recipientId, m.kind ?? "text", m.ciphertext, m.nonce,
       m.keyCipher ?? null, m.keyNonce ?? null, m.mime ?? null,
-      m.groupId ?? null, m.groupName ?? null, exp, m.createdAt);
+      m.groupId ?? null, m.groupName ?? null, m.replyToId ?? null, exp, m.createdAt);
 }
 
 export function fetchInbox(db: Db, recipientId: number): StoredMessage[] {
@@ -39,7 +39,7 @@ export function fetchInbox(db: Db, recipientId: number): StoredMessage[] {
     id: r.id, senderId: r.sender_id, recipientId: r.recipient_id, kind: r.kind,
     ciphertext: r.ciphertext, nonce: r.nonce,
     keyCipher: r.key_cipher, keyNonce: r.key_nonce, mime: r.mime,
-    groupId: r.group_id, groupName: r.group_name,
+    groupId: r.group_id, groupName: r.group_name, replyToId: r.reply_to_id,
     ttlExpiresAt: r.ttl_expires_at, createdAt: r.created_at
   }));
 }

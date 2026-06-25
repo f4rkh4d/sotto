@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StoreContext, type StoreState, type ChatMessage } from "./store.js";
-import type { Session } from "./api.js";
+import { type Session, saveProfile } from "./api.js";
 import { ready } from "./crypto.js";
 import { loadSession, saveSession, clearSession } from "./lib/session.js";
 import type { Group } from "./store.js";
@@ -11,8 +11,10 @@ import { ChatList } from "./ui/ChatList.js";
 function freshCollections() {
   return {
     partnerKeys: new Map<string, string>(),
+    profiles: new Map<string, { style?: string; accent?: number }>(),
     groups: new Map<string, Group>(),
     messages: new Map<string, ChatMessage[]>(),
+    reactions: new Map<string, import("./store.js").Reaction[]>(),
     unread: new Map<string, number>(),
     online: new Set<string>(),
     typing: new Map<string, Set<string>>()
@@ -38,8 +40,14 @@ export function App() {
     setSession(s);
   }
 
+  function updateProfile(style: string, accent: number) {
+    if (!session) return;
+    setAndPersist({ ...session, genStyle: style, genAccent: accent });
+    saveProfile(session.jwt, style, accent).catch(() => { /* best effort */ });
+  }
+
   const state: StoreState = useMemo(() => ({
-    session, logout: () => setAndPersist(null), ...collections.current
+    session, logout: () => setAndPersist(null), updateProfile, ...collections.current
   }), [session]);
 
   if (booting) return <div className="boot"><div className="mark">sotto</div></div>;
