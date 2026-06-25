@@ -1,11 +1,16 @@
 {
-  "name": "Sotto",
+  "name": "Sotto - encrypted messenger",
   "short_name": "Sotto",
   "description": "End-to-end encrypted messenger. No phone, no email, no trace.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0b0b0d",
   "theme_color": "#0b0b0d",
+  "categories": ["communication", "social", "security", "productivity"],
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

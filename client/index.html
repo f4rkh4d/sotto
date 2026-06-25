@@ -7,8 +7,19 @@
     <meta name="theme-color" content="#0b0b0d" />
 
     <title>Sotto - end-to-end encrypted messenger</title>
-    <meta name="description" content="Sotto is an end-to-end encrypted messenger. Register with a handle, no phone or email. Encrypted groups, disappearing messages, and secret chats - the server only ever sees ciphertext." />
+    <meta name="description" content="Sotto is a free end-to-end encrypted messenger. Sign up with just a handle - no phone, no email. Encrypted group chats, encrypted photos, disappearing messages and secret chats. The server only ever sees ciphertext." />
+    <meta name="keywords" content="encrypted messenger, end-to-end encryption, private messaging, secure chat, no phone messenger, anonymous messenger, disappearing messages, secret chat, encrypted group chat, E2EE" />
+    <meta name="author" content="Sotto" />
+    <meta name="application-name" content="Sotto" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <link rel="canonical" href="https://sotto.my/" />
+
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Sotto" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="format-detection" content="telephone=no" />
 
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
@@ -17,17 +28,22 @@
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Sotto" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:title" content="Sotto - end-to-end encrypted messenger" />
-    <meta property="og:description" content="Encrypted messaging with no phone and no email. Groups, disappearing messages, secret chats. The server only ever sees ciphertext." />
+    <meta property="og:description" content="Free encrypted messaging with no phone and no email. Encrypted groups and photos, disappearing messages, secret chats. The server only ever sees ciphertext." />
     <meta property="og:url" content="https://sotto.my/" />
     <meta property="og:image" content="https://sotto.my/og.png" />
+    <meta property="og:image:secure_url" content="https://sotto.my/og.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Sotto - end-to-end encrypted messenger" />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Sotto - end-to-end encrypted messenger" />
-    <meta name="twitter:description" content="Encrypted messaging with no phone and no email. Groups, disappearing messages, secret chats." />
+    <meta name="twitter:description" content="Free encrypted messaging with no phone and no email. Encrypted groups and photos, disappearing messages, secret chats." />
     <meta name="twitter:image" content="https://sotto.my/og.png" />
+    <meta name="twitter:image:alt" content="Sotto - end-to-end encrypted messenger" />
 
     <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -36,21 +52,111 @@
     <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
 
     <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "Sotto",
-        "url": "https://sotto.my/",
-        "applicationCategory": "CommunicationApplication",
-        "operatingSystem": "Web",
-        "description": "End-to-end encrypted messenger with no phone or email, encrypted groups, disappearing messages and secret chats.",
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
-      }
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://sotto.my/#org",
+          "name": "Sotto",
+          "url": "https://sotto.my/",
+          "logo": "https://sotto.my/icon-512.png"
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://sotto.my/#site",
+          "url": "https://sotto.my/",
+          "name": "Sotto",
+          "description": "End-to-end encrypted messenger with no phone or email.",
+          "publisher": { "@id": "https://sotto.my/#org" },
+          "inLanguage": "en"
+        },
+        {
+          "@type": "SoftwareApplication",
+          "name": "Sotto",
+          "url": "https://sotto.my/",
+          "applicationCategory": "CommunicationApplication",
+          "applicationSubCategory": "Encrypted Messenger",
+          "operatingSystem": "Web, iOS, Android",
+          "browserRequirements": "Requires JavaScript and a modern browser",
+          "description": "Free end-to-end encrypted messenger. Sign up with a handle - no phone, no email. Encrypted groups and photos, disappearing messages, secret chats.",
+          "featureList": [
+            "End-to-end encryption (X25519)",
+            "No phone number or email required",
+            "Encrypted group chats",
+            "Encrypted photo sharing",
+            "Disappearing messages",
+            "Secret chats that are never stored",
+            "Safety-number verification"
+          ],
+          "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+          "publisher": { "@id": "https://sotto.my/#org" },
+          "inLanguage": "en"
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Is Sotto really end-to-end encrypted?",
+              "acceptedAnswer": { "@type": "Answer", "text": "Yes. Every message is sealed to the recipient's public key with X25519 inside your browser before it leaves your device. The server only stores and relays ciphertext and never holds your private key." }
+            },
+            {
+              "@type": "Question",
+              "name": "Do I need a phone number or email to use Sotto?",
+              "acceptedAnswer": { "@type": "Answer", "text": "No. You sign up with just a handle and a password. No phone number, no email, no personal data." }
+            },
+            {
+              "@type": "Question",
+              "name": "Can Sotto or the server read my messages?",
+              "acceptedAnswer": { "@type": "Answer", "text": "No. Your private key is derived and kept on your device and never sent to the server, so no one operating the service can read your messages." }
+            },
+            {
+              "@type": "Question",
+              "name": "What are disappearing messages and secret chats?",
+              "acceptedAnswer": { "@type": "Answer", "text": "Disappearing messages erase themselves after a timer on every device and on the server. Secret chats are never written to storage and are relayed only while both people are online." }
+            },
+            {
+              "@type": "Question",
+              "name": "Does Sotto support encrypted group chats and photos?",
+              "acceptedAnswer": { "@type": "Answer", "text": "Yes. Group messages are individually encrypted to each member, and photos are encrypted before upload so the server only ever sees ciphertext." }
+            },
+            {
+              "@type": "Question",
+              "name": "Is Sotto free?",
+              "acceptedAnswer": { "@type": "Answer", "text": "Yes, Sotto is free to use in any modern web browser on desktop and mobile." }
+            }
+          ]
+        }
+      ]
+    }
     </script>
   </head>
   <body>
     <div id="root"></div>
-    <noscript>Sotto is an end-to-end encrypted messenger and needs JavaScript enabled.</noscript>
+    <noscript>
+      <main style="max-width:720px;margin:0 auto;padding:40px 20px;font-family:system-ui,sans-serif;color:#111;">
+        <h1>Sotto - end-to-end encrypted messenger</h1>
+        <p>Sotto is a free, end-to-end encrypted messenger. Sign up with just a handle - no phone number and no email required. Your encryption keys are created on your device and never leave it, so the server only ever sees ciphertext.</p>
+        <h2>Features</h2>
+        <ul>
+          <li>End-to-end encryption on every message</li>
+          <li>No phone number or email - sign up with a handle</li>
+          <li>Encrypted group chats and encrypted photo sharing</li>
+          <li>Disappearing messages with a timer</li>
+          <li>Secret chats that are never stored on the server</li>
+          <li>Safety-number verification to rule out impostors</li>
+        </ul>
+        <h2>Frequently asked questions</h2>
+        <h3>Is Sotto really end-to-end encrypted?</h3>
+        <p>Yes. Messages are sealed to the recipient's key in your browser before sending. The server stores only ciphertext and never holds your private key.</p>
+        <h3>Do I need a phone number or email?</h3>
+        <p>No. You only need a handle and a password.</p>
+        <h3>Can the server read my messages?</h3>
+        <p>No. Your private key stays on your device, so no one operating the service can read your messages.</p>
+        <p>Sotto requires JavaScript to run. Please enable JavaScript in your browser to start messaging.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
