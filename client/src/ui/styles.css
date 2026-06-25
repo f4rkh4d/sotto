@@ -569,3 +569,21 @@ body { overscroll-behavior-y: none; }
 .compose-icon.danger { color: var(--danger); border-color: rgba(224,103,95,0.4); }
 .send-btn.mic { background: var(--raised); color: var(--muted); border: 1px solid var(--line); }
 .send-btn.mic:hover { color: var(--accent); border-color: var(--accent-line); filter: none; }
+
+/* ============================================================ SEARCH + NOTIFY TOGGLE */
+.search-row { display: flex; align-items: center; gap: 8px; margin: 10px 14px 4px; padding: 0 12px; height: 38px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 11px; color: var(--muted); }
+.search-row input { flex: 1; background: transparent; border: 0; color: var(--fg); font-size: 14px; outline: none; }
+.search-row input::placeholder { color: var(--faint); }
+.icon-btn.sm { width: 24px; height: 24px; }
+.rot45 { transform: rotate(45deg); }
+.search-results { padding: 6px 8px; overflow-y: auto; flex: 1; }
+.search-head { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); padding: 10px 12px 4px; }
+
+.toggle-row { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 11px 14px; border-radius: 11px;
+  background: var(--raised); border: 1px solid var(--line-soft); color: var(--fg); cursor: pointer; }
+.toggle-label { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 500; }
+.toggle-switch { width: 38px; height: 22px; border-radius: 999px; background: var(--line); position: relative; transition: background 0.2s var(--ease); flex: none; }
+.toggle-switch span { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--fg); transition: transform 0.2s var(--ease); }
+.toggle-row.on .toggle-switch { background: var(--accent); }
+.toggle-row.on .toggle-switch span { transform: translateX(16px); background: var(--on-accent); }

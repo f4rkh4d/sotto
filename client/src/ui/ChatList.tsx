@@ -7,12 +7,14 @@ import { getOwnPhoto } from "../lib/ownphoto.js";
 import { relativeTime } from "../lib/time.js";
 import { groupConvId, isGroupConv, groupIdOf } from "../lib/conversation.js";
 import { loadThemeId } from "../lib/theme.js";
+import { searchConversations, searchMessages, convDisplayName } from "../lib/search.js";
+import { showMessageNotification, chime, requestNotifyPermission, notifyEnabled } from "../lib/notify.js";
 import { ChatView } from "./ChatView.js";
 import { VerifyModal } from "./VerifyModal.js";
 import { SettingsModal } from "./SettingsModal.js";
 import { NewGroupModal } from "./NewGroupModal.js";
 import { Avatar } from "./Avatar.js";
-import { IconSettings, IconPlus, IconUsers } from "./icons.js";
+import { IconSettings, IconPlus, IconUsers, IconSearch } from "./icons.js";
 import type { WsFrame } from "../../../shared/types.js";
 
 export function ChatList() {
@@ -25,6 +27,7 @@ export function ChatList() {
   const [groupOpen, setGroupOpen] = useState(false);
   const [themeId, setThemeId] = useState(loadThemeId());
   const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [ownPhotoUrl, setOwnPhotoUrl] = useState<string | undefined>(() => {
     const o = getOwnPhoto(); return o ? bytesToObjectUrl(o.bytes, o.mime) : undefined;
@@ -67,6 +70,8 @@ export function ChatList() {
 
   const pcfg = (h: string) => ({ style: store.profiles.get(h)?.style, accent: store.profiles.get(h)?.accent, label: h, photoUrl: store.avatarPhotos.get(h) });
   const mecfg = { style: session.genStyle, accent: session.genAccent, label: session.username, photoUrl: ownPhotoUrl };
+
+  useEffect(() => { if (notifyEnabled()) requestNotifyPermission(); }, []);
 
   useEffect(() => {
     const ws = new WsClient(session.jwt);
@@ -151,6 +156,10 @@ export function ChatList() {
         });
         store.messages.set(cid, list);
         if (activeRef.current !== cid) store.unread.set(cid, (store.unread.get(cid) ?? 0) + 1);
+        if (document.hidden) {
+          const preview = kind === "image" ? "Photo" : kind === "voice" ? "Voice message" : text;
+          showMessageNotification(from, preview); chime();
+        }
         bump();
       }
     });
@@ -205,6 +214,11 @@ export function ChatList() {
     return (last.mine ? "You: " : grp ? `${last.from}: ` : "") + body;
   }
 
+  const convName = (cid: string) => convDisplayName(cid, isGroupConv(cid) ? store.groups.get(groupIdOf(cid))?.name : undefined);
+  const q = query.trim();
+  const matchedConvs = q ? searchConversations(new Map(convs.map(cid => [cid, convName(cid)])), q) : [];
+  const msgHits = q ? searchMessages(store.messages, q) : [];
+
   return (
     <div className={`shell ${active ? "show-chat" : "show-list"}`}>
       <aside className="sidebar">
@@ -216,7 +230,13 @@ export function ChatList() {
           <button className="icon-btn" title="Settings" onClick={() => setSettingsOpen(true)} aria-label="Settings"><IconSettings /></button>
         </header>
 
-        <div className="side-actions">
+        <div className="search-row">
+          <IconSearch size={15} />
+          <input placeholder="Search chats and messages" value={query} onChange={e => setQuery(e.target.value)} />
+          {q && <button className="icon-btn sm" onClick={() => setQuery("")} aria-label="Clear search"><IconPlus size={15} className="rot45" /></button>}
+        </div>
+
+        <div className="side-actions" style={q ? { display: "none" } : undefined}>
           {adding ? (
             <div className="newchat">
               <input autoFocus placeholder="@handle" value={peer}
@@ -233,7 +253,42 @@ export function ChatList() {
         </div>
         {err && <div className="err side-err">{err}</div>}
 
-        <ul className="peers">
+        {q && (
+          <div className="search-results">
+            {matchedConvs.length === 0 && msgHits.length === 0 && (
+              <div className="peers-empty"><p>No matches.</p><span>Try another word.</span></div>
+            )}
+            {matchedConvs.length > 0 && <div className="search-head">Conversations</div>}
+            {matchedConvs.map(cid => {
+              const grp = isGroupConv(cid);
+              return (
+                <div key={cid} className="peer-row" onClick={() => { select(cid); setQuery(""); }}>
+                  {grp ? <span className="group-ava"><IconUsers size={18} /></span>
+                       : <Avatar seed={store.partnerKeys.get(cid) ?? cid} {...pcfg(cid)} size={36} online={store.online.has(cid)} />}
+                  <div className="peer-body"><div className="peer-top"><span className="peer-name">{convName(cid)}</span></div>
+                    <div className="peer-bottom"><span className="peer-last">{lastPreview(cid)}</span></div></div>
+                </div>
+              );
+            })}
+            {msgHits.length > 0 && <div className="search-head">Messages</div>}
+            {msgHits.map(({ convId, message }) => {
+              const grp = isGroupConv(convId);
+              return (
+                <div key={message.id} className="peer-row" onClick={() => { select(convId); setQuery(""); }}>
+                  {grp ? <span className="group-ava"><IconUsers size={18} /></span>
+                       : <Avatar seed={store.partnerKeys.get(convId) ?? convId} {...pcfg(convId)} size={36} />}
+                  <div className="peer-body">
+                    <div className="peer-top"><span className="peer-name">{convName(convId)}</span>
+                      <span className="peer-time">{relativeTime(message.createdAt, now)}</span></div>
+                    <div className="peer-bottom"><span className="peer-last">{message.mine ? "You: " : ""}{message.text}</span></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <ul className="peers" style={q ? { display: "none" } : undefined}>
           {convs.length === 0 && !adding && (
             <li className="peers-empty">
               <p>Quiet here.</p>

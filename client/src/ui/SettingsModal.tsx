@@ -5,7 +5,8 @@ import { THEMES, applyTheme } from "../lib/theme.js";
 import { AVATAR_STYLES, type AvatarStyle } from "../lib/avatar.js";
 import { fileToAvatar } from "../lib/image.js";
 import { setOwnPhoto, clearOwnPhoto } from "../lib/ownphoto.js";
-import { IconClose, IconCopy, IconCheck, IconLogout, IconImage } from "./icons.js";
+import { notifyEnabled, setNotifyEnabled, requestNotifyPermission } from "../lib/notify.js";
+import { IconClose, IconCopy, IconCheck, IconLogout, IconImage, IconBell } from "./icons.js";
 
 function shortKey(k: string): string {
   return k.length > 20 ? `${k.slice(0, 10)}…${k.slice(-8)}` : k;
@@ -18,7 +19,14 @@ export function SettingsModal({ themeId, onTheme, ownPhotoUrl, onPhotoBroadcast,
   const store = useStore();
   const session = store.session!;
   const [copied, setCopied] = useState<string | null>(null);
+  const [notify, setNotify] = useState(notifyEnabled());
   const fileRef = useRef<HTMLInputElement>(null);
+
+  async function toggleNotify() {
+    const on = !notify;
+    if (on) await requestNotifyPermission();
+    setNotifyEnabled(on); setNotify(on);
+  }
   const style = (session.genStyle as AvatarStyle) ?? "grid";
   const accent = session.genAccent;
 
@@ -108,6 +116,15 @@ export function SettingsModal({ themeId, onTheme, ownPhotoUrl, onPhotoBroadcast,
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="set-block">
+          <span className="set-label">Notifications</span>
+          <button className={`toggle-row ${notify ? "on" : ""}`} onClick={toggleNotify}>
+            <span className="toggle-label"><IconBell size={16} /> Desktop alerts &amp; sound</span>
+            <span className="toggle-switch"><span /></span>
+          </button>
+          <p className="set-note">Alerts fire only when Sotto is in the background, and stay on this device.</p>
         </div>
 
         <button className="danger-row" onClick={store.logout}><IconLogout size={16} /> Log out</button>
