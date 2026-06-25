@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
+import { createHmac } from "node:crypto";
 import type { Db } from "./db.js";
 import { openDb } from "./db.js";
 import { registerUser, loginUser, verifyJwt } from "./auth.js";
@@ -32,13 +33,35 @@ export function buildApp(db: Db, secret: string): FastifyInstance {
     return k;
   });
 
-  app.post("/api/profile", async (req, reply) => {
+  function requireUser(req: any, reply: any): number | null {
     const auth = req.headers.authorization;
     const token = auth?.startsWith("Bearer ") ? auth.slice(7) : null;
-    if (!token) return reply.code(401).send({ error: "unauthorized" });
-    let userId: number;
-    try { userId = verifyJwt(token, secret).userId; }
-    catch { return reply.code(401).send({ error: "unauthorized" }); }
+    if (!token) { reply.code(401).send({ error: "unauthorized" }); return null; }
+    try { return verifyJwt(token, secret).userId; }
+    catch { reply.code(401).send({ error: "unauthorized" }); return null; }
+  }
+
+  // Time-limited TURN credentials (coturn use-auth-secret scheme). The shared
+  // secret never leaves the server; clients get short-lived username/credential.
+  app.get("/api/turn", async (req, reply) => {
+    if (requireUser(req, reply) === null) return;
+    const turnSecret = process.env.TURN_SECRET;
+    const host = process.env.TURN_HOST;
+    if (!turnSecret || !host) return reply.code(503).send({ error: "calls unavailable" });
+    const expiry = Math.floor(Date.now() / 1000) + 3600;
+    const username = `${expiry}:sotto`;
+    const credential = createHmac("sha1", turnSecret).update(username).digest("base64");
+    return {
+      iceServers: [
+        { urls: [`stun:${host}:3478`] },
+        { urls: [`turn:${host}:3478?transport=udp`, `turn:${host}:3478?transport=tcp`], username, credential }
+      ]
+    };
+  });
+
+  app.post("/api/profile", async (req, reply) => {
+    const userId = requireUser(req, reply);
+    if (userId === null) return;
     const body = req.body as ProfileBody;
     const style = String(body.genStyle ?? "grid").slice(0, 16);
     const accent = Math.max(0, Math.min(359, Math.round(Number(body.genAccent ?? 0))));

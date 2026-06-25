@@ -608,3 +608,24 @@ body { overscroll-behavior-y: none; }
 
 .row.flash .bubble { animation: flashpulse 1.2s var(--ease); }
 @keyframes flashpulse { 0%,100% { box-shadow: 0 0 0 0 transparent; } 25% { box-shadow: 0 0 0 2px var(--accent-line); } }
+
+/* ============================================================ CALLS */
+.call-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px;
+  background: rgba(6,6,8,0.82); backdrop-filter: blur(10px); animation: fade 0.2s var(--ease); }
+.call-card { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 36px 40px;
+  box-shadow: 0 30px 90px rgba(0,0,0,0.6); animation: pop 0.24s var(--ease); min-width: 280px; }
+.call-ava { border-radius: 50%; padding: 4px; }
+.call-ava.pulsing { animation: callpulse 1.6s var(--ease) infinite; }
+@keyframes callpulse { 0%,100% { box-shadow: 0 0 0 0 var(--accent-soft); } 50% { box-shadow: 0 0 0 14px transparent; } }
+.call-ava .avatar img { border-radius: 50%; }
+.call-name { font-size: 22px; font-weight: 700; }
+.call-status { font-family: var(--mono); font-size: 14px; color: var(--muted); }
+.call-controls { display: flex; gap: 20px; margin-top: 12px; }
+.call-btn { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; border: 0; cursor: pointer;
+  color: white; transition: transform 0.12s var(--ease), filter 0.2s var(--ease); }
+.call-btn:active { transform: scale(0.93); }
+.call-btn.accept { background: #34c75a; }
+.call-btn.decline { background: var(--danger); }
+.call-btn.mute { background: var(--raised); color: var(--fg); border: 1px solid var(--line); }
+.call-btn.mute.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }

@@ -76,6 +76,15 @@ export const IconPause = ({ size = 18, className }: P) => (
 export const IconTrash = ({ size = 18, className }: P) => (
   <svg {...base(size, className)}><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13" /></svg>
 );
+export const IconPhone = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 5 5L19 13l2 5v3a1 1 0 0 1-1 1A16 16 0 0 1 4 6a1 1 0 0 1 1-1z" /></svg>
+);
+export const IconPhoneOff = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M3 3l18 18M10.7 5.3 8 4H5a1 1 0 0 0-1 1 16 16 0 0 0 3.5 9M15 15l4-2 2 5v3a1 1 0 0 1-1 1A16 16 0 0 1 9 18" /></svg>
+);
+export const IconMicOff = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M3 3l18 18M9 9v2a3 3 0 0 0 4.5 2.6M15 11V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 10.5 6M12 18v3" /></svg>
+);
 export const IconPin = ({ size = 18, className }: P) => (
   <svg {...base(size, className)}><path d="M12 17v5M9 3h6l-1 6 3 3H7l3-3-1-6Z" /></svg>
 );

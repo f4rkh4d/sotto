@@ -9,10 +9,12 @@ import { groupConvId, isGroupConv, groupIdOf } from "../lib/conversation.js";
 import { loadThemeId } from "../lib/theme.js";
 import { searchConversations, searchMessages, convDisplayName } from "../lib/search.js";
 import { showMessageNotification, chime, requestNotifyPermission, notifyEnabled } from "../lib/notify.js";
+import { CallManager } from "../lib/call.js";
 import { ChatView } from "./ChatView.js";
 import { VerifyModal } from "./VerifyModal.js";
 import { SettingsModal } from "./SettingsModal.js";
 import { NewGroupModal } from "./NewGroupModal.js";
+import { CallOverlay } from "./CallOverlay.js";
 import { Avatar } from "./Avatar.js";
 import { IconSettings, IconPlus, IconUsers, IconSearch } from "./icons.js";
 import type { WsFrame } from "../../../shared/types.js";
@@ -32,8 +34,10 @@ export function ChatList() {
   const [ownPhotoUrl, setOwnPhotoUrl] = useState<string | undefined>(() => {
     const o = getOwnPhoto(); return o ? bytesToObjectUrl(o.bytes, o.mime) : undefined;
   });
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [, force] = useState(0);
   const wsRef = useRef<WsClient | null>(null);
+  const callRef = useRef<CallManager | null>(null);
   const typingTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const activeRef = useRef<string | null>(null);
   activeRef.current = active;
@@ -76,7 +80,12 @@ export function ChatList() {
   useEffect(() => {
     const ws = new WsClient(session.jwt);
     wsRef.current = ws;
+    callRef.current = new CallManager(session.jwt, s => ws.sendCallSignal(s as any), bump, stream => setRemoteStream(stream));
     ws.onFrame(async (f: WsFrame) => {
+      if (f.t === "call-offer" && f.from) { await ensureKey(f.from); callRef.current?.incoming(f.from, f.sdp); bump(); return; }
+      if (f.t === "call-answer") { callRef.current?.onAnswer(f.sdp); return; }
+      if (f.t === "call-ice") { callRef.current?.onIce(f.candidate); return; }
+      if (f.t === "call-end") { callRef.current?.remoteEnded(); setRemoteStream(null); bump(); return; }
       if (f.t === "presence") {
         if (f.online) store.online.add(f.username); else store.online.delete(f.username);
         bump();
@@ -336,7 +345,8 @@ export function ChatList() {
       <main className="main">
         {activeConv && wsRef.current ? (
           <ChatView conv={activeConv} ws={wsRef.current} onBack={() => setActive(null)}
-            onChange={bump} onVerify={() => activeConv.kind === "dm" && setVerifyPeer(activeConv.peer)} />
+            onChange={bump} onVerify={() => activeConv.kind === "dm" && setVerifyPeer(activeConv.peer)}
+            onCall={p => callRef.current?.start(p)} />
         ) : (
           <div className="empty">
             <div className="empty-mark">sotto</div>
@@ -351,6 +361,10 @@ export function ChatList() {
       )}
       {settingsOpen && <SettingsModal themeId={themeId} onTheme={setThemeId} ownPhotoUrl={ownPhotoUrl} onPhotoBroadcast={broadcastPhoto} onClose={() => setSettingsOpen(false)} />}
       {groupOpen && <NewGroupModal onCreate={createGroup} onClose={() => setGroupOpen(false)} />}
+      {callRef.current && callRef.current.state !== "idle" && callRef.current.peer && (
+        <CallOverlay mgr={callRef.current} seed={store.partnerKeys.get(callRef.current.peer) ?? callRef.current.peer}
+          cfg={pcfg(callRef.current.peer)} remoteStream={remoteStream} />
+      )}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { VoiceBubble } from "./VoiceBubble.js";
 import {
   IconLock, IconLockOpen, IconShield, IconSend, IconTimer, IconCheck, IconChecks,
   IconImage, IconUsers, IconBack, IconReply, IconSmile, IconClose, IconMic, IconTrash,
-  IconPin, IconSearch, IconChevUp, IconChevDown
+  IconPin, IconSearch, IconChevUp, IconChevDown, IconPhone
 } from "./icons.js";
 
 function highlight(text: string, q: string): (string | JSX.Element)[] {
@@ -32,8 +32,8 @@ const TTLS = [{ label: "Off", v: 0 }, { label: "10s", v: 10 }, { label: "1m", v:
 const QUICK = ["❤️", "👍", "😂", "🔥", "😮", "😢", "🙏", "🎉"];
 const PICKER = ["😀","😂","🥹","😍","😎","🤔","😴","😭","😡","👍","👎","🙏","👏","🙌","🔥","✨","❤️","🧡","💜","💙","💚","🤍","🎉","🎁","✅","❌","⚡","💡","📎","📷","🎧","🍕","☕","🌙","⭐","💯","👀","🤝","🫶","🤯"];
 
-export function ChatView({ conv, ws, onChange, onVerify, onBack }:
-  { conv: Conv; ws: WsClient; onChange: () => void; onVerify: () => void; onBack: () => void }) {
+export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
+  { conv: Conv; ws: WsClient; onChange: () => void; onVerify: () => void; onBack: () => void; onCall: (peer: string) => void }) {
   const store = useStore(); const session = store.session!;
   const [text, setText] = useState(""); const [ttl, setTtl] = useState(0); const [secret, setSecret] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -212,6 +212,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
         </div>
         <div className="chat-actions">
           <button className="icon-btn" onClick={() => { setSearchOpen(o => !o); setChatQ(""); }} title="Search in chat" aria-label="Search"><IconSearch size={17} /></button>
+          {!isGroup && <button className="icon-btn" onClick={() => onCall(peer)} title="Audio call" aria-label="Call"><IconPhone size={17} /></button>}
           {!isGroup && <button className="ghost-btn" onClick={onVerify} title="Verify safety number"><IconShield size={16} /> <span className="btn-label">Verify</span></button>}
           {!isGroup && (
             <button className={`ghost-btn ${secret ? "on" : ""}`} onClick={() => setSecret(s => !s)} title="Secret chat">

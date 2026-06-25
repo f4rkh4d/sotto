@@ -140,6 +140,12 @@ export function attachWs(server: Server, db: Db, secret: string) {
           if (peer) send(peer.ws, { t: "pin", to: frame.to, from: conn.username, msgId: frame.msgId, unpin: frame.unpin, groupId: frame.groupId });
           break;
         }
+        case "call-offer": case "call-answer": case "call-ice": case "call-end": {
+          const recipientId = getUserId(db, frame.to);
+          const peer = recipientId ? online.get(recipientId) : null;
+          if (peer) send(peer.ws, { ...frame, from: conn.username } as WsFrame);
+          break;
+        }
         default: break;
       }
     });

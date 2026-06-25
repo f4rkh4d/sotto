@@ -63,4 +63,11 @@ export type WsFrame =
   | ({ t: "profile-photo" } & PhotoPayload)
   | { t: "profile-request"; to: string; from?: string }
   | { t: "pin"; to: string; from?: string; msgId: string; unpin?: boolean; groupId?: string }
+  | { t: "call-offer"; to: string; from?: string; sdp: string }
+  | { t: "call-answer"; to: string; from?: string; sdp: string }
+  | { t: "call-ice"; to: string; from?: string; candidate: string }
+  | { t: "call-end"; to: string; from?: string; reason?: string }
   | { t: "error"; message: string };
+
+export interface IceServer { urls: string[]; username?: string; credential?: string; }
+export interface TurnResult { iceServers: IceServer[]; }
