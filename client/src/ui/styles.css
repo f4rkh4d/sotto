@@ -544,3 +544,28 @@ body { overscroll-behavior-y: none; }
 .accent-dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform 0.12s var(--ease); }
 .accent-dot:hover { transform: scale(1.12); }
 .accent-dot.active { border-color: var(--fg); }
+
+/* ============================================================ PHOTO AVATARS + VOICE */
+.avatar img.photo { object-fit: cover; }
+.photo-row { display: flex; gap: 8px; }
+
+.bubble.has-voice { padding: 8px 10px; }
+.voice { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+.voice-play {
+  width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; border: 0; cursor: pointer;
+  background: var(--accent); color: var(--on-accent);
+}
+.row.mine .voice-play { background: var(--on-accent); color: var(--accent); }
+.voice-wave { flex: 1; display: flex; align-items: center; gap: 2px; height: 26px; }
+.voice-wave span { flex: 1; min-width: 2px; border-radius: 2px; background: currentColor; transition: opacity 0.15s var(--ease); }
+.row.theirs .voice-wave { color: var(--accent); }
+.row.mine .voice-wave { color: var(--on-accent); }
+.voice-dur { font-family: var(--mono); font-size: 11px; opacity: 0.75; flex: none; }
+
+.recording { display: flex; align-items: center; gap: 12px; flex: 1; padding: 0 4px; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); animation: pulse 1.2s var(--ease) infinite; flex: none; }
+.rec-time { font-family: var(--mono); font-size: 14px; color: var(--fg); flex: none; }
+.rec-hint { color: var(--muted); font-size: 13px; flex: 1; }
+.compose-icon.danger { color: var(--danger); border-color: rgba(224,103,95,0.4); }
+.send-btn.mic { background: var(--raised); color: var(--muted); border: 1px solid var(--line); }
+.send-btn.mic:hover { color: var(--accent); border-color: var(--accent-line); filter: none; }

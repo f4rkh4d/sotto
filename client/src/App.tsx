@@ -12,6 +12,7 @@ function freshCollections() {
   return {
     partnerKeys: new Map<string, string>(),
     profiles: new Map<string, { style?: string; accent?: number }>(),
+    avatarPhotos: new Map<string, string>(),
     groups: new Map<string, Group>(),
     messages: new Map<string, ChatMessage[]>(),
     reactions: new Map<string, import("./store.js").Reaction[]>(),

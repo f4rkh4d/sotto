@@ -93,4 +93,6 @@ export class WsClient {
   sendReaction(to: string, msgId: string, emoji: string, remove: boolean, groupId?: string) {
     this.raw({ t: "reaction", to, msgId, emoji, remove, groupId });
   }
+  sendProfilePhoto(p: Omit<Extract<WsFrame, { t: "profile-photo" }>, "t">) { this.raw({ t: "profile-photo", ...p }); }
+  sendProfileRequest(to: string) { this.raw({ t: "profile-request", to }); }
 }

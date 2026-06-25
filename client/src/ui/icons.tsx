@@ -58,3 +58,15 @@ export const IconReply = ({ size = 18, className }: P) => (
 export const IconSmile = ({ size = 18, className }: P) => (
   <svg {...base(size, className)}><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" /></svg>
 );
+export const IconMic = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+);
+export const IconPlay = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)} fill="currentColor" stroke="none"><path d="M8 5.5v13l11-6.5z" /></svg>
+);
+export const IconPause = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)} fill="currentColor" stroke="none"><rect x="6.5" y="5" width="3.5" height="14" rx="1" /><rect x="14" y="5" width="3.5" height="14" rx="1" /></svg>
+);
+export const IconTrash = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13" /></svg>
+);

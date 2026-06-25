@@ -15,14 +15,24 @@ export function scaledDimensions(w: number, h: number, maxDim = MAX_DIM): { w: n
 
 export interface EncodedImage { bytes: Uint8Array; mime: string; width: number; height: number; }
 
-export async function fileToEncodedImage(file: File): Promise<EncodedImage> {
+export async function fileToEncodedImage(file: File, maxDim = MAX_DIM, square = false): Promise<EncodedImage> {
   if (!file.type.startsWith("image/")) throw new Error("Not an image");
   const bitmap = await createImageBitmap(file);
-  const { w, h } = scaledDimensions(bitmap.width, bitmap.height);
   const canvas = document.createElement("canvas");
-  canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(bitmap, 0, 0, w, h);
+  let w: number, h: number;
+  if (square) {
+    // center-crop to a square, then scale to maxDim - ideal for avatars
+    const side = Math.min(bitmap.width, bitmap.height);
+    const sx = (bitmap.width - side) / 2, sy = (bitmap.height - side) / 2;
+    w = h = Math.min(maxDim, side);
+    canvas.width = w; canvas.height = h;
+    ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, w, h);
+  } else {
+    ({ w, h } = scaledDimensions(bitmap.width, bitmap.height, maxDim));
+    canvas.width = w; canvas.height = h;
+    ctx.drawImage(bitmap, 0, 0, w, h);
+  }
   bitmap.close();
   const mime = "image/webp";
   const blob: Blob = await new Promise((res, rej) =>
@@ -30,6 +40,11 @@ export async function fileToEncodedImage(file: File): Promise<EncodedImage> {
   if (blob.size > MAX_BYTES) throw new Error("Image too large after compression");
   const bytes = new Uint8Array(await blob.arrayBuffer());
   return { bytes, mime, width: w, height: h };
+}
+
+/** Encode a picked file as a small square avatar (256px webp). */
+export function fileToAvatar(file: File): Promise<EncodedImage> {
+  return fileToEncodedImage(file, 256, true);
 }
 
 export function bytesToObjectUrl(bytes: Uint8Array, mime: string): string {

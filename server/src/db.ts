@@ -34,6 +34,7 @@ export function openDb(path: string): Db {
       group_id TEXT,
       group_name TEXT,
       reply_to_id TEXT,
+      duration INTEGER,
       ttl_expires_at INTEGER,
       created_at INTEGER NOT NULL
     );
@@ -62,6 +63,7 @@ function migrate(db: Db): void {
   addMsg("group_id", "TEXT");
   addMsg("group_name", "TEXT");
   addMsg("reply_to_id", "TEXT");
+  addMsg("duration", "INTEGER");
   const ucols = new Set((db.prepare("PRAGMA table_info(users)").all() as any[]).map(c => c.name));
   const addUser = (name: string, decl: string) => { if (!ucols.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${decl}`); };
   addUser("gen_style", "TEXT");

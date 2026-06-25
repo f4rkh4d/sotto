@@ -26,7 +26,7 @@ export function attachWs(server: Server, db: Db, secret: string) {
     return {
       id, to, from, kind: m.kind ?? "text",
       ciphertext: m.ciphertext, nonce: m.nonce,
-      keyCipher: m.keyCipher, keyNonce: m.keyNonce, mime: m.mime,
+      keyCipher: m.keyCipher, keyNonce: m.keyNonce, mime: m.mime, duration: m.duration,
       ttl: m.ttl, groupId: m.groupId, groupName: m.groupName, replyToId: m.replyToId, createdAt
     };
   }
@@ -81,7 +81,7 @@ export function attachWs(server: Server, db: Db, secret: string) {
           storeMessage(db, {
             id, senderId: conn.userId, recipientId, kind: frame.kind ?? "text",
             ciphertext: frame.ciphertext, nonce: frame.nonce,
-            keyCipher: frame.keyCipher, keyNonce: frame.keyNonce, mime: frame.mime,
+            keyCipher: frame.keyCipher, keyNonce: frame.keyNonce, mime: frame.mime, duration: frame.duration,
             groupId: frame.groupId, groupName: frame.groupName, replyToId: frame.replyToId, ttl: frame.ttl, createdAt
           });
           send(ws, { t: "ack", id });
@@ -120,6 +120,18 @@ export function attachWs(server: Server, db: Db, secret: string) {
           const recipientId = getUserId(db, frame.to);
           const peer = recipientId ? online.get(recipientId) : null;
           if (peer) send(peer.ws, { t: "reaction", to: frame.to, from: conn.username, msgId: frame.msgId, emoji: frame.emoji, remove: frame.remove, groupId: frame.groupId });
+          break;
+        }
+        case "profile-photo": {
+          const recipientId = getUserId(db, frame.to);
+          const peer = recipientId ? online.get(recipientId) : null;
+          if (peer) send(peer.ws, { t: "profile-photo", to: frame.to, from: conn.username, ciphertext: frame.ciphertext, nonce: frame.nonce, keyCipher: frame.keyCipher, keyNonce: frame.keyNonce, mime: frame.mime });
+          break;
+        }
+        case "profile-request": {
+          const recipientId = getUserId(db, frame.to);
+          const peer = recipientId ? online.get(recipientId) : null;
+          if (peer) send(peer.ws, { t: "profile-request", to: frame.to, from: conn.username });
           break;
         }
         default: break;

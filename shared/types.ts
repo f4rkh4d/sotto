@@ -28,17 +28,25 @@ export interface MessagePayload {
   id?: string;
   to: string;            // recipient handle (each group member gets their own copy)
   from?: string;         // sender handle (filled by server)
-  kind?: "text" | "image";
+  kind?: "text" | "image" | "voice";
   ciphertext: string;
   nonce: string;
-  keyCipher?: string;    // image only: boxed symmetric key
+  keyCipher?: string;    // image/voice: boxed symmetric key
   keyNonce?: string;
-  mime?: string;         // image only
+  mime?: string;         // image/voice
+  duration?: number;     // voice: seconds
   ttl: number;
   groupId?: string;
   groupName?: string;
   replyToId?: string;    // id of the message this one replies to (preview rebuilt locally, never plaintext on wire)
   createdAt?: number;
+}
+
+// An end-to-end-encrypted profile photo, sealed once and keyed per recipient
+// (hybrid scheme, same as images). Relayed live; never stored on the server.
+export interface PhotoPayload {
+  to: string; from?: string;
+  ciphertext: string; nonce: string; keyCipher: string; keyNonce: string; mime: string;
 }
 
 // WS frames (discriminated union on `t`)
@@ -52,4 +60,6 @@ export type WsFrame =
   | { t: "ack"; id: string }
   | { t: "typing"; to: string; from?: string; groupId?: string }
   | { t: "reaction"; to: string; from?: string; msgId: string; emoji: string; remove?: boolean; groupId?: string }
+  | ({ t: "profile-photo" } & PhotoPayload)
+  | { t: "profile-request"; to: string; from?: string }
   | { t: "error"; message: string };

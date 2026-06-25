@@ -3,11 +3,13 @@ import { useStore, type Conv, type ChatMessage } from "../store.js";
 import { encryptMessage, sealBlob, wrapKeyFor } from "../crypto.js";
 import { fileToEncodedImage, bytesToObjectUrl } from "../lib/image.js";
 import { clockTime, secondsLeft, dayLabel } from "../lib/time.js";
+import { VoiceRecorder, formatDuration } from "../lib/voice.js";
 import type { WsClient } from "../api.js";
 import { Avatar } from "./Avatar.js";
+import { VoiceBubble } from "./VoiceBubble.js";
 import {
   IconLock, IconLockOpen, IconShield, IconSend, IconTimer, IconCheck, IconChecks,
-  IconImage, IconUsers, IconBack, IconReply, IconSmile, IconClose
+  IconImage, IconUsers, IconBack, IconReply, IconSmile, IconClose, IconMic, IconTrash
 } from "./icons.js";
 
 const TTLS = [{ label: "Off", v: 0 }, { label: "10s", v: 10 }, { label: "1m", v: 60 }, { label: "1h", v: 3600 }, { label: "1d", v: 86400 }];
@@ -21,6 +23,9 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [reactFor, setReactFor] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recStart, setRecStart] = useState(0);
+  const recRef = useRef<VoiceRecorder | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -93,6 +98,34 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
     pushLocal({ id, text: "", kind: "image", imageUrl: bytesToObjectUrl(img.bytes, img.mime), mime: img.mime, secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
   }
 
+  async function startRec() {
+    const r = new VoiceRecorder(); recRef.current = r;
+    try { await r.start(); setRecording(true); setRecStart(Date.now()); }
+    catch { alert("Microphone access denied."); recRef.current = null; }
+  }
+  function cancelRec() { recRef.current?.cancel(); recRef.current = null; setRecording(false); }
+  async function finishRec() {
+    const r = recRef.current; if (!r) return;
+    setRecording(false);
+    const v = await r.stop(); recRef.current = null;
+    if (v.duration < 0.6) return; // ignore accidental taps
+    const sealed = sealBlob(v.bytes);
+    const effTtl = secret ? (ttl || 30) : ttl;
+    const id = crypto.randomUUID();
+    for (const rcp of recipients) {
+      const key = store.partnerKeys.get(rcp); if (!key) continue;
+      const wrapped = wrapKeyFor(sealed.key, key, session.privateKey);
+      const payload = {
+        to: rcp, kind: "voice" as const, ciphertext: sealed.ciphertext, nonce: sealed.nonce,
+        keyCipher: wrapped.keyCipher, keyNonce: wrapped.keyNonce, mime: v.mime, duration: Math.round(v.duration), ttl: effTtl,
+        id: recipients.length > 1 ? `${id}#${rcp}` : id,
+        groupId: isGroup ? conv.id.slice(2) : undefined, groupName: isGroup ? conv.group.name : undefined
+      };
+      if (secret) ws.sendSecret(payload); else ws.send(payload);
+    }
+    pushLocal({ id, text: "", kind: "voice", imageUrl: bytesToObjectUrl(v.bytes, v.mime), mime: v.mime, duration: Math.round(v.duration), secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
+  }
+
   function toggleReaction(msg: ChatMessage, emoji: string) {
     setReactFor(null);
     const list = store.reactions.get(msg.id) ?? [];
@@ -114,7 +147,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
 
   function quotePreview(m: ChatMessage | undefined): { who: string; body: string } | null {
     if (!m) return null;
-    return { who: m.mine ? "You" : "@" + m.from, body: m.kind === "image" ? "Photo" : m.text };
+    return { who: m.mine ? "You" : "@" + m.from, body: m.kind === "image" ? "Photo" : m.kind === "voice" ? "Voice message" : m.text };
   }
 
   function onPickFile(e: React.ChangeEvent<HTMLInputElement>) { const f = e.target.files?.[0]; if (f) sendImage(f); e.target.value = ""; }
@@ -127,7 +160,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
           <button className="back-btn" onClick={onBack} aria-label="Back"><IconBack size={20} /></button>
           {isGroup
             ? <span className="group-ava"><IconUsers size={18} /></span>
-            : <Avatar seed={avatarSeed} style={pp?.style} accent={pp?.accent} label={peer} size={36} online={store.online.has(peer)} />}
+            : <Avatar seed={avatarSeed} style={pp?.style} accent={pp?.accent} label={peer} photoUrl={store.avatarPhotos.get(peer)} size={36} online={store.online.has(peer)} />}
           <div>
             <div className="chat-name">{title}</div>
             <div className="chat-status">
@@ -158,7 +191,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
       <div className="messages">
         {all.length === 0 && (
           <div className="thread-empty">
-            {isGroup ? <span className="group-ava lg"><IconUsers size={26} /></span> : <Avatar seed={avatarSeed} style={pp?.style} accent={pp?.accent} label={peer} size={56} />}
+            {isGroup ? <span className="group-ava lg"><IconUsers size={26} /></span> : <Avatar seed={avatarSeed} style={pp?.style} accent={pp?.accent} label={peer} photoUrl={store.avatarPhotos.get(peer)} size={56} />}
             <p>{isGroup ? `${conv.group.name} - ${conv.group.members.length} members` : `This is the start of your conversation with @${peer}.`}</p>
             <span>Everything you send is encrypted to {isGroup ? "each member" : "their"} key{isGroup ? "s" : " alone"}.</span>
           </div>
@@ -180,13 +213,14 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
               {newDay && <div className="day-sep"><span>{dayLabel(m.createdAt)}</span></div>}
               <div className={`row ${m.mine ? "mine" : "theirs"} ${grouped && !newDay ? "grouped" : ""}`}>
                 {isGroup && !m.mine && (
-                  <span className="row-ava">{(!grouped || newDay) ? <Avatar seed={store.partnerKeys.get(m.from) ?? m.from} style={spp?.style} accent={spp?.accent} label={m.from} size={28} /> : null}</span>
+                  <span className="row-ava">{(!grouped || newDay) ? <Avatar seed={store.partnerKeys.get(m.from) ?? m.from} style={spp?.style} accent={spp?.accent} label={m.from} photoUrl={store.avatarPhotos.get(m.from)} size={28} /> : null}</span>
                 )}
                 <div className="bubble-wrap">
-                  <div className={`bubble ${m.secret ? "secret" : ""} ${m.kind === "image" ? "has-image" : ""}`}>
+                  <div className={`bubble ${m.secret ? "secret" : ""} ${m.kind === "image" ? "has-image" : ""} ${m.kind === "voice" ? "has-voice" : ""}`}>
                     {showSender && <span className="bubble-sender">@{m.from}</span>}
                     {quote && <span className="quote"><b>{quote.who}</b>{quote.body}</span>}
                     {m.kind === "image" && m.imageUrl && <img className="bubble-img" src={m.imageUrl} alt="" loading="lazy" />}
+                    {m.kind === "voice" && m.imageUrl && <VoiceBubble src={m.imageUrl} duration={m.duration} seed={m.id} />}
                     {m.text && <span className="bubble-text">{m.text}</span>}
                     <span className="bubble-meta">
                       {m.expiresAt && <span className="countdown"><IconTimer size={12} /> {secondsLeft(m.expiresAt, now)}s</span>}
@@ -228,35 +262,49 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
           <IconReply size={15} />
           <div className="reply-chip-body">
             <b>{replyTo.mine ? "You" : "@" + replyTo.from}</b>
-            <span>{replyTo.kind === "image" ? "Photo" : replyTo.text}</span>
+            <span>{replyTo.kind === "image" ? "Photo" : replyTo.kind === "voice" ? "Voice message" : replyTo.text}</span>
           </div>
           <button className="icon-btn" onClick={() => setReplyTo(null)} aria-label="Cancel reply"><IconClose size={16} /></button>
         </div>
       )}
 
       <footer className="composer">
-        <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPickFile} />
-        <button className="compose-icon" title="Send image" onClick={() => fileRef.current?.click()}><IconImage size={18} /></button>
-        <div className="emoji-wrap">
-          <button className={`compose-icon ${emojiOpen ? "on" : ""}`} title="Emoji" onClick={() => setEmojiOpen(o => !o)}><IconSmile size={18} /></button>
-          {emojiOpen && (
-            <div className="emoji-picker" onMouseLeave={() => setEmojiOpen(false)}>
-              {PICKER.map(e => <button key={e} onClick={() => insertEmoji(e)}>{e}</button>)}
+        {recording ? (
+          <div className="recording">
+            <button className="compose-icon danger" title="Cancel" onClick={cancelRec}><IconTrash size={18} /></button>
+            <span className="rec-dot" />
+            <span className="rec-time">{formatDuration((now - recStart) / 1000)}</span>
+            <span className="rec-hint">Recording… release to send</span>
+            <button className="send-btn" onClick={finishRec} aria-label="Send voice"><IconSend size={18} /></button>
+          </div>
+        ) : (
+          <>
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPickFile} />
+            <button className="compose-icon" title="Send image" onClick={() => fileRef.current?.click()}><IconImage size={18} /></button>
+            <div className="emoji-wrap">
+              <button className={`compose-icon ${emojiOpen ? "on" : ""}`} title="Emoji" onClick={() => setEmojiOpen(o => !o)}><IconSmile size={18} /></button>
+              {emojiOpen && (
+                <div className="emoji-picker" onMouseLeave={() => setEmojiOpen(false)}>
+                  {PICKER.map(e => <button key={e} onClick={() => insertEmoji(e)}>{e}</button>)}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <label className="ttl-select" title="Disappearing timer">
-          <IconTimer size={16} />
-          <select value={ttl} onChange={e => setTtl(Number(e.target.value))}>
-            {TTLS.map(t => <option key={t.v} value={t.v}>{t.label}</option>)}
-          </select>
-        </label>
-        <textarea
-          ref={taRef} className="compose-input" rows={1} value={text} placeholder={secret ? "Secret message" : `Message ${title}`}
-          onChange={e => { setText(e.target.value); emitTyping(); }}
-          onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText(); } }}
-        />
-        <button className="send-btn" onClick={sendText} disabled={!text.trim()} aria-label="Send"><IconSend size={18} /></button>
+            <label className="ttl-select" title="Disappearing timer">
+              <IconTimer size={16} />
+              <select value={ttl} onChange={e => setTtl(Number(e.target.value))}>
+                {TTLS.map(t => <option key={t.v} value={t.v}>{t.label}</option>)}
+              </select>
+            </label>
+            <textarea
+              ref={taRef} className="compose-input" rows={1} value={text} placeholder={secret ? "Secret message" : `Message ${title}`}
+              onChange={e => { setText(e.target.value); emitTyping(); }}
+              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText(); } }}
+            />
+            {text.trim()
+              ? <button className="send-btn" onClick={sendText} aria-label="Send"><IconSend size={18} /></button>
+              : <button className="send-btn mic" onClick={startRec} aria-label="Record voice"><IconMic size={18} /></button>}
+          </>
+        )}
       </footer>
     </div>
   );

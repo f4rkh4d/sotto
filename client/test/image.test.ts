@@ -9,4 +9,7 @@ describe("scaledDimensions", () => {
     expect(scaledDimensions(2560, 1440, 1280)).toEqual({ w: 1280, h: 720 });
     expect(scaledDimensions(1000, 4000, 1280)).toEqual({ w: 320, h: 1280 });
   });
+  it("caps avatar size at 256", () => {
+    expect(scaledDimensions(1000, 1000, 256)).toEqual({ w: 256, h: 256 });
+  });
 });

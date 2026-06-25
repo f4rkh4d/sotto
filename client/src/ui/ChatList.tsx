@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore, lastActivity, type Conv, type Group } from "../store.js";
 import { WsClient, fetchPublicKey } from "../api.js";
-import { decryptMessage, unwrapKey, unsealBlob } from "../crypto.js";
+import { decryptMessage, unwrapKey, unsealBlob, sealBlob, wrapKeyFor } from "../crypto.js";
 import { bytesToObjectUrl } from "../lib/image.js";
+import { getOwnPhoto } from "../lib/ownphoto.js";
 import { relativeTime } from "../lib/time.js";
 import { groupConvId, isGroupConv, groupIdOf } from "../lib/conversation.js";
 import { loadThemeId } from "../lib/theme.js";
@@ -25,6 +26,9 @@ export function ChatList() {
   const [themeId, setThemeId] = useState(loadThemeId());
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [ownPhotoUrl, setOwnPhotoUrl] = useState<string | undefined>(() => {
+    const o = getOwnPhoto(); return o ? bytesToObjectUrl(o.bytes, o.mime) : undefined;
+  });
   const [, force] = useState(0);
   const wsRef = useRef<WsClient | null>(null);
   const typingTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -39,12 +43,30 @@ export function ChatList() {
       const r = await fetchPublicKey(handle);
       store.partnerKeys.set(handle, r.publicKey);
       store.profiles.set(handle, { style: r.genStyle, accent: r.genAccent });
+      // newly-known contact: pull their photo and push ours
+      wsRef.current?.sendProfileRequest(handle);
+      sendMyPhotoTo(handle);
       return r.publicKey;
     } catch { return null; }
   }
 
-  const pcfg = (h: string) => ({ style: store.profiles.get(h)?.style, accent: store.profiles.get(h)?.accent, label: h });
-  const mecfg = { style: session.genStyle, accent: session.genAccent, label: session.username };
+  function sendMyPhotoTo(handle: string) {
+    const own = getOwnPhoto(); const key = store.partnerKeys.get(handle);
+    if (!own || !key || !wsRef.current) return;
+    const sealed = sealBlob(own.bytes);
+    const wrapped = wrapKeyFor(sealed.key, key, session.privateKey);
+    wsRef.current.sendProfilePhoto({ to: handle, ciphertext: sealed.ciphertext, nonce: sealed.nonce, keyCipher: wrapped.keyCipher, keyNonce: wrapped.keyNonce, mime: own.mime });
+  }
+
+  function broadcastPhoto() {
+    const o = getOwnPhoto();
+    setOwnPhotoUrl(o ? bytesToObjectUrl(o.bytes, o.mime) : undefined);
+    for (const h of store.partnerKeys.keys()) sendMyPhotoTo(h);
+    bump();
+  }
+
+  const pcfg = (h: string) => ({ style: store.profiles.get(h)?.style, accent: store.profiles.get(h)?.accent, label: h, photoUrl: store.avatarPhotos.get(h) });
+  const mecfg = { style: session.genStyle, accent: session.genAccent, label: session.username, photoUrl: ownPhotoUrl };
 
   useEffect(() => {
     const ws = new WsClient(session.jwt);
@@ -66,6 +88,19 @@ export function ChatList() {
         if (!store.messages.has(cid)) store.messages.set(cid, []);
         for (const m of f.members) if (m !== session.username) ensureKey(m);
         bump();
+      }
+      if (f.t === "profile-request" && f.from) {
+        sendMyPhotoTo(f.from);
+      }
+      if (f.t === "profile-photo" && f.from) {
+        const senderKey = await ensureKey(f.from);
+        if (senderKey) {
+          try {
+            const key = unwrapKey(f.keyCipher, f.keyNonce, senderKey, session.privateKey);
+            const bytes = unsealBlob(f.ciphertext, f.nonce, key);
+            store.avatarPhotos.set(f.from, bytesToObjectUrl(bytes, f.mime)); bump();
+          } catch { /* ignore bad photo */ }
+        }
       }
       if (f.t === "reaction" && f.from) {
         const list = store.reactions.get(f.msgId) ?? [];
@@ -96,12 +131,12 @@ export function ChatList() {
         }
         store.typing.get(cid)?.delete(from);
 
-        let kind: "text" | "image" = "text"; let text = ""; let imageUrl: string | undefined; let mime: string | undefined;
+        let kind: "text" | "image" | "voice" = "text"; let text = ""; let imageUrl: string | undefined; let mime: string | undefined;
         try {
-          if (f.kind === "image" && f.keyCipher && f.keyNonce && f.mime) {
+          if ((f.kind === "image" || f.kind === "voice") && f.keyCipher && f.keyNonce && f.mime) {
             const key = unwrapKey(f.keyCipher, f.keyNonce, senderKey, session.privateKey);
             const bytes = unsealBlob(f.ciphertext, f.nonce, key);
-            kind = "image"; mime = f.mime; imageUrl = bytesToObjectUrl(bytes, mime);
+            kind = f.kind; mime = f.mime; imageUrl = bytesToObjectUrl(bytes, mime);
           } else {
             text = decryptMessage(f.ciphertext, f.nonce, senderKey, session.privateKey);
           }
@@ -110,7 +145,7 @@ export function ChatList() {
         const list = store.messages.get(cid) ?? [];
         list.push({
           id: (f as any).id ?? crypto.randomUUID(), from, to: cid, text, kind, imageUrl, mime,
-          replyToId: (f as any).replyToId,
+          duration: (f as any).duration, replyToId: (f as any).replyToId,
           mine: false, secret: f.t === "secret",
           expiresAt: f.ttl > 0 ? Date.now() + f.ttl * 1000 : null, createdAt: Date.now()
         });
@@ -165,7 +200,7 @@ export function ChatList() {
   function lastPreview(cid: string): string {
     const list = store.messages.get(cid)!; const last = list[list.length - 1];
     if (!last) return "No messages yet";
-    const body = last.kind === "image" ? "Photo" : last.text;
+    const body = last.kind === "image" ? "Photo" : last.kind === "voice" ? "Voice message" : last.text;
     const grp = isGroupConv(cid);
     return (last.mine ? "You: " : grp ? `${last.from}: ` : "") + body;
   }
@@ -251,7 +286,7 @@ export function ChatList() {
         <VerifyModal me={session.username} peer={verifyPeer} myKey={session.publicKey}
           peerKey={store.partnerKeys.get(verifyPeer)!} onClose={() => setVerifyPeer(null)} />
       )}
-      {settingsOpen && <SettingsModal themeId={themeId} onTheme={setThemeId} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsModal themeId={themeId} onTheme={setThemeId} ownPhotoUrl={ownPhotoUrl} onPhotoBroadcast={broadcastPhoto} onClose={() => setSettingsOpen(false)} />}
       {groupOpen && <NewGroupModal onCreate={createGroup} onClose={() => setGroupOpen(false)} />}
     </div>
   );
