@@ -62,4 +62,5 @@ export type WsFrame =
   | { t: "reaction"; to: string; from?: string; msgId: string; emoji: string; remove?: boolean; groupId?: string }
   | ({ t: "profile-photo" } & PhotoPayload)
   | { t: "profile-request"; to: string; from?: string }
+  | { t: "pin"; to: string; from?: string; msgId: string; unpin?: boolean; groupId?: string }
   | { t: "error"; message: string };

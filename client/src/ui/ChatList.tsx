@@ -107,6 +107,14 @@ export function ChatList() {
           } catch { /* ignore bad photo */ }
         }
       }
+      if (f.t === "pin") {
+        const cid = f.groupId ? groupConvId(f.groupId) : f.from!;
+        const list = store.pinned.get(cid) ?? [];
+        const i = list.indexOf(f.msgId);
+        if (f.unpin) { if (i >= 0) list.splice(i, 1); }
+        else if (i < 0) list.push(f.msgId);
+        store.pinned.set(cid, list); bump();
+      }
       if (f.t === "reaction" && f.from) {
         const list = store.reactions.get(f.msgId) ?? [];
         const idx = list.findIndex(r => r.from === f.from && r.emoji === f.emoji);

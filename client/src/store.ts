@@ -26,6 +26,7 @@ export interface StoreState {
   groups: Map<string, Group>;           // groupId -> group
   messages: Map<string, ChatMessage[]>; // convId (handle or "g:<id>") -> messages
   reactions: Map<string, Reaction[]>;   // msgId -> reactions
+  pinned: Map<string, string[]>;        // convId -> pinned msgIds
   unread: Map<string, number>;          // convId -> unread count
   online: Set<string>;                  // usernames currently online
   typing: Map<string, Set<string>>;     // convId -> set of peers typing

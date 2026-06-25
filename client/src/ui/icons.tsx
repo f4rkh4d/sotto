@@ -76,3 +76,12 @@ export const IconPause = ({ size = 18, className }: P) => (
 export const IconTrash = ({ size = 18, className }: P) => (
   <svg {...base(size, className)}><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13" /></svg>
 );
+export const IconPin = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M12 17v5M9 3h6l-1 6 3 3H7l3-3-1-6Z" /></svg>
+);
+export const IconChevUp = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M6 15l6-6 6 6" /></svg>
+);
+export const IconChevDown = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M6 9l6 6 6-6" /></svg>
+);

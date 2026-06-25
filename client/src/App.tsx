@@ -16,6 +16,7 @@ function freshCollections() {
     groups: new Map<string, Group>(),
     messages: new Map<string, ChatMessage[]>(),
     reactions: new Map<string, import("./store.js").Reaction[]>(),
+    pinned: new Map<string, string[]>(),
     unread: new Map<string, number>(),
     online: new Set<string>(),
     typing: new Map<string, Set<string>>()

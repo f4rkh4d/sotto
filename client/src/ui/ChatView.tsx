@@ -9,8 +9,24 @@ import { Avatar } from "./Avatar.js";
 import { VoiceBubble } from "./VoiceBubble.js";
 import {
   IconLock, IconLockOpen, IconShield, IconSend, IconTimer, IconCheck, IconChecks,
-  IconImage, IconUsers, IconBack, IconReply, IconSmile, IconClose, IconMic, IconTrash
+  IconImage, IconUsers, IconBack, IconReply, IconSmile, IconClose, IconMic, IconTrash,
+  IconPin, IconSearch, IconChevUp, IconChevDown
 } from "./icons.js";
+
+function highlight(text: string, q: string): (string | JSX.Element)[] {
+  if (!q) return [text];
+  const out: (string | JSX.Element)[] = [];
+  const lower = text.toLowerCase(), ql = q.toLowerCase();
+  let i = 0, k = 0;
+  while (i < text.length) {
+    const idx = lower.indexOf(ql, i);
+    if (idx < 0) { out.push(text.slice(i)); break; }
+    if (idx > i) out.push(text.slice(i, idx));
+    out.push(<mark key={k++}>{text.slice(idx, idx + q.length)}</mark>);
+    i = idx + q.length;
+  }
+  return out;
+}
 
 const TTLS = [{ label: "Off", v: 0 }, { label: "10s", v: 10 }, { label: "1m", v: 60 }, { label: "1h", v: 3600 }, { label: "1d", v: 86400 }];
 const QUICK = ["❤️", "👍", "😂", "🔥", "😮", "😢", "🙏", "🎉"];
@@ -25,6 +41,9 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recStart, setRecStart] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [chatQ, setChatQ] = useState("");
+  const [matchIdx, setMatchIdx] = useState(0);
   const recRef = useRef<VoiceRecorder | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -46,7 +65,11 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
   const now = Date.now();
   const all = (store.messages.get(conv.id) ?? []).filter(m => !m.expiresAt || m.expiresAt > now);
   const byId = useMemo(() => { const m = new Map<string, ChatMessage>(); for (const x of all) m.set(x.id, x); return m; }, [all]);
+  const pinnedIds = store.pinned.get(conv.id) ?? [];
+  const pinnedMsgs = pinnedIds.map(id => byId.get(id)).filter(Boolean) as ChatMessage[];
+  const matches = chatQ.trim() ? all.filter(m => m.kind === "text" && m.text.toLowerCase().includes(chatQ.trim().toLowerCase())) : [];
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [all.length, typingSet.size]);
+  useEffect(() => { if (matches.length) { const i = Math.min(matchIdx, matches.length - 1); scrollToMsg(matches[i].id); } /* eslint-disable-next-line */ }, [chatQ, matchIdx]);
   useEffect(() => { if (reactFor) { const h = () => setReactFor(null); window.addEventListener("click", h); return () => window.removeEventListener("click", h); } }, [reactFor]);
 
   function emitTyping() {
@@ -137,6 +160,22 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
     onChange();
   }
 
+  function togglePin(msg: ChatMessage) {
+    setReactFor(null);
+    const list = store.pinned.get(conv.id) ?? [];
+    const i = list.indexOf(msg.id);
+    const unpin = i >= 0;
+    if (unpin) list.splice(i, 1); else list.push(msg.id);
+    store.pinned.set(conv.id, list);
+    for (const r of recipients) ws.sendPin(r, msg.id, unpin, isGroup ? conv.id.slice(2) : undefined);
+    onChange();
+  }
+
+  function scrollToMsg(id: string) {
+    const el = document.getElementById("msg-" + id);
+    if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1200); }
+  }
+
   function insertEmoji(e: string) {
     const ta = taRef.current;
     if (!ta) { setText(t => t + e); return; }
@@ -172,6 +211,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
           </div>
         </div>
         <div className="chat-actions">
+          <button className="icon-btn" onClick={() => { setSearchOpen(o => !o); setChatQ(""); }} title="Search in chat" aria-label="Search"><IconSearch size={17} /></button>
           {!isGroup && <button className="ghost-btn" onClick={onVerify} title="Verify safety number"><IconShield size={16} /> <span className="btn-label">Verify</span></button>}
           {!isGroup && (
             <button className={`ghost-btn ${secret ? "on" : ""}`} onClick={() => setSecret(s => !s)} title="Secret chat">
@@ -180,6 +220,30 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
           )}
         </div>
       </header>
+
+      {searchOpen && (
+        <div className="chat-search">
+          <IconSearch size={15} />
+          <input autoFocus placeholder="Search in this chat" value={chatQ}
+                 onChange={e => { setChatQ(e.target.value); setMatchIdx(0); }}
+                 onKeyDown={e => { if (e.key === "Escape") { setSearchOpen(false); setChatQ(""); } }} />
+          <span className="match-count">{matches.length ? `${Math.min(matchIdx + 1, matches.length)}/${matches.length}` : chatQ ? "0" : ""}</span>
+          <button className="icon-btn sm" disabled={!matches.length} onClick={() => setMatchIdx(i => (i - 1 + matches.length) % matches.length)} aria-label="Previous"><IconChevUp size={16} /></button>
+          <button className="icon-btn sm" disabled={!matches.length} onClick={() => setMatchIdx(i => (i + 1) % matches.length)} aria-label="Next"><IconChevDown size={16} /></button>
+          <button className="icon-btn sm" onClick={() => { setSearchOpen(false); setChatQ(""); }} aria-label="Close"><IconClose size={16} /></button>
+        </div>
+      )}
+
+      {pinnedMsgs.length > 0 && (
+        <div className="pin-bar" onClick={() => scrollToMsg(pinnedMsgs[pinnedMsgs.length - 1].id)}>
+          <IconPin size={14} />
+          <div className="pin-body">
+            <b>Pinned{pinnedMsgs.length > 1 ? ` · ${pinnedMsgs.length}` : ""}</b>
+            <span>{(() => { const p = pinnedMsgs[pinnedMsgs.length - 1]; return p.kind === "image" ? "Photo" : p.kind === "voice" ? "Voice message" : p.text; })()}</span>
+          </div>
+          <button className="icon-btn sm" onClick={e => { e.stopPropagation(); togglePin(pinnedMsgs[pinnedMsgs.length - 1]); }} aria-label="Unpin"><IconClose size={15} /></button>
+        </div>
+      )}
 
       {secret && (
         <div className="secret-banner">
@@ -211,7 +275,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
           return (
             <div key={m.id}>
               {newDay && <div className="day-sep"><span>{dayLabel(m.createdAt)}</span></div>}
-              <div className={`row ${m.mine ? "mine" : "theirs"} ${grouped && !newDay ? "grouped" : ""}`}>
+              <div id={`msg-${m.id}`} className={`row ${m.mine ? "mine" : "theirs"} ${grouped && !newDay ? "grouped" : ""}`}>
                 {isGroup && !m.mine && (
                   <span className="row-ava">{(!grouped || newDay) ? <Avatar seed={store.partnerKeys.get(m.from) ?? m.from} style={spp?.style} accent={spp?.accent} label={m.from} photoUrl={store.avatarPhotos.get(m.from)} size={28} /> : null}</span>
                 )}
@@ -221,7 +285,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
                     {quote && <span className="quote"><b>{quote.who}</b>{quote.body}</span>}
                     {m.kind === "image" && m.imageUrl && <img className="bubble-img" src={m.imageUrl} alt="" loading="lazy" />}
                     {m.kind === "voice" && m.imageUrl && <VoiceBubble src={m.imageUrl} duration={m.duration} seed={m.id} />}
-                    {m.text && <span className="bubble-text">{m.text}</span>}
+                    {m.text && <span className="bubble-text">{chatQ.trim() ? highlight(m.text, chatQ.trim()) : m.text}</span>}
                     <span className="bubble-meta">
                       {m.expiresAt && <span className="countdown"><IconTimer size={12} /> {secondsLeft(m.expiresAt, now)}s</span>}
                       <span className="bubble-time">{clockTime(m.createdAt)}</span>
@@ -231,6 +295,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack }:
                   <div className="msg-tools">
                     <button title="React" onClick={e => { e.stopPropagation(); setReactFor(reactFor === m.id ? null : m.id); }}><IconSmile size={15} /></button>
                     <button title="Reply" onClick={() => { setReplyTo(m); taRef.current?.focus(); }}><IconReply size={15} /></button>
+                    <button title={pinnedIds.includes(m.id) ? "Unpin" : "Pin"} className={pinnedIds.includes(m.id) ? "on" : ""} onClick={() => togglePin(m)}><IconPin size={15} /></button>
                   </div>
                   {reactFor === m.id && (
                     <div className="react-bar" onClick={e => e.stopPropagation()}>

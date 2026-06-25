@@ -95,4 +95,5 @@ export class WsClient {
   }
   sendProfilePhoto(p: Omit<Extract<WsFrame, { t: "profile-photo" }>, "t">) { this.raw({ t: "profile-photo", ...p }); }
   sendProfileRequest(to: string) { this.raw({ t: "profile-request", to }); }
+  sendPin(to: string, msgId: string, unpin: boolean, groupId?: string) { this.raw({ t: "pin", to, msgId, unpin, groupId }); }
 }

@@ -134,6 +134,12 @@ export function attachWs(server: Server, db: Db, secret: string) {
           if (peer) send(peer.ws, { t: "profile-request", to: frame.to, from: conn.username });
           break;
         }
+        case "pin": {
+          const recipientId = getUserId(db, frame.to);
+          const peer = recipientId ? online.get(recipientId) : null;
+          if (peer) send(peer.ws, { t: "pin", to: frame.to, from: conn.username, msgId: frame.msgId, unpin: frame.unpin, groupId: frame.groupId });
+          break;
+        }
         default: break;
       }
     });
