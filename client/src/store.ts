@@ -31,6 +31,7 @@ export interface StoreState {
   unread: Map<string, number>;          // convId -> unread count
   online: Set<string>;                  // usernames currently online
   typing: Map<string, Set<string>>;     // convId -> set of peers typing
+  requestPersist: () => void;           // schedule a debounced save of current collections
 }
 export const StoreContext = createContext<StoreState | null>(null);
 export function useStore(): StoreState {

@@ -42,7 +42,7 @@ export function ChatList() {
   const activeRef = useRef<string | null>(null);
   activeRef.current = active;
 
-  function bump() { force(n => n + 1); }
+  function bump() { store.requestPersist(); force(n => n + 1); }
 
   async function ensureKey(handle: string): Promise<string | null> {
     if (store.partnerKeys.has(handle)) return store.partnerKeys.get(handle)!;
