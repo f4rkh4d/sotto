@@ -24,6 +24,7 @@ export function ChatList() {
   const session = store.session!;
   const [peer, setPeer] = useState("");
   const [active, setActive] = useState<string | null>(null);
+  const [unreadAt, setUnreadAt] = useState(0);
   const [verifyPeer, setVerifyPeer] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
@@ -218,7 +219,7 @@ export function ChatList() {
     // I started this chat: it's mine to see, but pending until they accept.
     if (!store.accepted.has(n)) { store.accepted.add(n); store.pendingOut.add(n); }
     store.unread.delete(n);
-    setActive(n); setPeer(""); setAdding(false); setErr(null);
+    setUnreadAt(0); setActive(n); setPeer(""); setAdding(false); setErr(null);
   }
 
   function createGroup(name: string, members: string[]) {
@@ -233,7 +234,7 @@ export function ChatList() {
     setGroupOpen(false); setActive(cid); bump();
   }
 
-  function select(cid: string) { store.unread.delete(cid); setActive(cid); bump(); }
+  function select(cid: string) { setUnreadAt(store.unread.get(cid) ?? 0); store.unread.delete(cid); setActive(cid); bump(); }
 
   function acceptRequest(cid: string) {
     store.accepted.add(cid); store.pendingOut.delete(cid);
@@ -414,7 +415,8 @@ export function ChatList() {
             onCall={p => callRef.current?.start(p)}
             isRequest={activeConv.kind === "dm" && !store.accepted.has(active!)}
             pendingAccept={store.pendingOut.has(active!)}
-            onAccept={() => acceptRequest(active!)} onDecline={() => declineRequest(active!)} />
+            onAccept={() => acceptRequest(active!)} onDecline={() => declineRequest(active!)}
+            unreadAt={unreadAt} />
         ) : (
           <div className="empty">
             <div className="empty-mark">sotto</div>

@@ -34,9 +34,9 @@ const TTLS = [{ label: "Off", v: 0 }, { label: "10s", v: 10 }, { label: "1m", v:
 const QUICK = ["❤️", "👍", "😂", "🔥", "😮", "😢", "🙏", "🎉"];
 const PICKER = ["😀","😂","🥹","😍","😎","🤔","😴","😭","😡","👍","👎","🙏","👏","🙌","🔥","✨","❤️","🧡","💜","💙","💚","🤍","🎉","🎁","✅","❌","⚡","💡","📎","📷","🎧","🍕","☕","🌙","⭐","💯","👀","🤝","🫶","🤯"];
 
-export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isRequest, pendingAccept, onAccept, onDecline }:
+export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isRequest, pendingAccept, onAccept, onDecline, unreadAt = 0 }:
   { conv: Conv; ws: WsClient; onChange: () => void; onVerify: () => void; onBack: () => void; onCall: (peer: string) => void;
-    isRequest: boolean; pendingAccept: boolean; onAccept: () => void; onDecline: () => void }) {
+    isRequest: boolean; pendingAccept: boolean; onAccept: () => void; onDecline: () => void; unreadAt?: number }) {
   const store = useStore(); const session = store.session!;
   const [text, setText] = useState(""); const [ttl, setTtl] = useState(0); const [secret, setSecret] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -49,8 +49,10 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
   const [matchIdx, setMatchIdx] = useState(0);
   const [sheetFor, setSheetFor] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [atBottom, setAtBottom] = useState(true);
   const recRef = useRef<VoiceRecorder | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const msgsRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const lastTyped = useRef(0);
@@ -60,6 +62,14 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
   const kbInset = useViewportInset();
 
   useEffect(() => { const t = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(t); }, []);
+  // Load this chat's saved draft when switching conversations.
+  useEffect(() => { setText(store.drafts.get(conv.id) ?? ""); setEditing(null); setReplyTo(null); /* eslint-disable-next-line */ }, [conv.id]);
+
+  function onMsgScroll() {
+    const el = msgsRef.current; if (!el) return;
+    setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+  }
+  function jumpToBottom() { endRef.current?.scrollIntoView({ behavior: "smooth" }); }
 
   const isGroup = conv.kind === "group";
   const title = isGroup ? conv.group.name : "@" + conv.peer;
@@ -73,6 +83,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
   const now = Date.now();
   const all = (store.messages.get(conv.id) ?? []).filter(m => !m.expiresAt || m.expiresAt > now);
   const byId = useMemo(() => { const m = new Map<string, ChatMessage>(); for (const x of all) m.set(x.id, x); return m; }, [all]);
+  const firstUnreadIdx = unreadAt > 0 ? Math.max(0, all.length - unreadAt) : -1;
   const pinnedIds = store.pinned.get(conv.id) ?? [];
   const pinnedMsgs = pinnedIds.map(id => byId.get(id)).filter(Boolean) as ChatMessage[];
   const matches = chatQ.trim() ? all.filter(m => m.kind === "text" && m.text.toLowerCase().includes(chatQ.trim().toLowerCase())) : [];
@@ -136,7 +147,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
       if (secret) ws.sendSecret(payload); else ws.send(payload);
     }
     pushLocal({ id, text: body, kind: "text", replyToId, secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
-    setText(""); setReplyTo(null); setEmojiOpen(false);
+    setText(""); setReplyTo(null); setEmojiOpen(false); store.drafts.delete(conv.id);
   }
 
   async function sendImage(file: File) {
@@ -300,7 +311,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
         </div>
       )}
 
-      <div className="messages">
+      <div className="messages" ref={msgsRef} onScroll={onMsgScroll}>
         {all.length === 0 && (
           <div className="thread-empty">
             {isGroup ? <span className="group-ava lg"><IconUsers size={26} /></span> : <Avatar seed={avatarSeed} style={pp?.style} accent={pp?.accent} label={peer} photoUrl={store.avatarPhotos.get(peer)} size={56} />}
@@ -322,6 +333,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
           const spp = isGroup ? store.profiles.get(m.from) : pp;
           return (
             <div key={m.id}>
+              {i === firstUnreadIdx && <div className="new-sep"><span>New messages</span></div>}
               {newDay && <div className="day-sep"><span>{dayLabel(m.createdAt)}</span></div>}
               <div id={`msg-${m.id}`} className={`row ${m.mine ? "mine" : "theirs"} ${grouped && !newDay ? "grouped" : ""}`}>
                 {isGroup && !m.mine && (
@@ -389,6 +401,10 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
         <div ref={endRef} />
       </div>
 
+      {!atBottom && (
+        <button className="jump-bottom" onClick={jumpToBottom} aria-label="Scroll to latest"><IconChevDown size={20} /></button>
+      )}
+
       {editing && (
         <div className="reply-chip">
           <IconPencil size={15} />
@@ -451,7 +467,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
             </label>
             <textarea
               ref={taRef} className="compose-input" rows={1} value={text} placeholder={secret ? "Secret message" : `Message ${title}`}
-              onChange={e => { setText(e.target.value); emitTyping(); }}
+              onChange={e => { setText(e.target.value); if (!editing) store.drafts.set(conv.id, e.target.value); emitTyping(); }}
               onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText(); } }}
             />
             {text.trim()

@@ -34,6 +34,7 @@ export interface StoreState {
   typing: Map<string, Set<string>>;     // convId -> set of peers typing
   accepted: Set<string>;                // convIds accepted as real conversations (not requests)
   pendingOut: Set<string>;              // convIds I started, awaiting the peer to accept
+  drafts: Map<string, string>;          // convId -> unsent composer text
   requestPersist: () => void;           // schedule a debounced save of current collections
 }
 export const StoreContext = createContext<StoreState | null>(null);

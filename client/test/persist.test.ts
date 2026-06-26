@@ -13,7 +13,7 @@ function baseInput(messages: ChatMessage[]) {
     groups: new Map<string, Group>(), partnerKeys: new Map<string, string>(),
     profiles: new Map(), pinned: new Map<string, string[]>(),
     reactions: new Map<string, Reaction[]>(), unread: new Map<string, number>(),
-    accepted: new Set<string>(), pendingOut: new Set<string>()
+    accepted: new Set<string>(), pendingOut: new Set<string>(), drafts: new Map<string, string>()
   };
 }
 
@@ -28,7 +28,8 @@ describe("snapshot encode/decode", () => {
       reactions: new Map<string, Reaction[]>([["m1", [{ emoji: "🔥", from: "bob" }]]]),
       unread: new Map([["bob", 3]]),
       accepted: new Set(["bob"]),
-      pendingOut: new Set<string>()
+      pendingOut: new Set<string>(),
+      drafts: new Map([["bob", "wip"]])
     };
     const snap = encodeSnapshot(input);
     const out = decodeSnapshot(snap, 2000);
@@ -38,6 +39,7 @@ describe("snapshot encode/decode", () => {
     expect(out.reactions.get("m1")![0].emoji).toBe("🔥");
     expect(out.unread.get("bob")).toBe(3);
     expect(out.accepted.has("bob")).toBe(true);
+    expect(out.drafts.get("bob")).toBe("wip");
   });
 
   it("never persists secret messages", () => {
