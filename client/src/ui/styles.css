@@ -203,7 +203,7 @@ button.link:hover { color: var(--fg); }
 .presence.on { background: var(--accent); }
 
 /* ============================================================ CHAT */
-.chat { display: flex; flex-direction: column; height: 100dvh; min-width: 0; }
+.chat { display: flex; flex-direction: column; height: 100dvh; min-width: 0; position: relative; }
 .chat.secret-mode { box-shadow: inset 0 0 0 1px rgba(201, 162, 75, 0.3); }
 .chat-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -679,3 +679,50 @@ body { overscroll-behavior-y: none; }
 .sheet-row.cancel { justify-content: center; color: var(--muted); font-weight: 600; margin-top: 4px; }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ============================================================ MESSAGE REQUESTS / EDIT */
+.requests { padding: 4px 8px 0; }
+.request-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.req-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
+.req-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.icon-btn.sm { width: 30px; height: 30px; }
+.rot45 { transform: rotate(45deg); }
+
+.request-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px clamp(16px, 4vw, 40px) calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line-soft); background: var(--panel);
+}
+.request-bar-text { color: var(--muted); font-size: 13.5px; }
+.request-bar-actions { display: flex; align-items: center; gap: 8px; }
+
+.pending-banner {
+  display: flex; align-items: center; gap: 7px; justify-content: center;
+  padding: 8px 14px; font-size: 12.5px; color: var(--secret);
+  background: rgba(201, 162, 75, 0.08); border-top: 1px solid var(--line-soft);
+}
+.bubble-edited { font-family: var(--mono); font-size: 10px; opacity: 0.6; margin-left: 2px; }
+
+.sheet-row.danger { color: var(--danger); }
+
+/* ============================================================ NEW-MESSAGE DIVIDER / JUMP TO BOTTOM */
+.new-sep { display: flex; align-items: center; gap: 10px; margin: 10px 0 6px; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.new-sep::before, .new-sep::after { content: ""; flex: 1; height: 1px; background: var(--accent-line); }
+.jump-bottom {
+  position: absolute; right: clamp(14px, 4vw, 32px); bottom: 90px; z-index: 8;
+  width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--raised-2); color: var(--fg); border: 1px solid var(--line);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.35); transition: transform 0.15s var(--ease), background 0.2s var(--ease);
+}
+.jump-bottom:hover { background: var(--raised); }
+.jump-bottom:active { transform: scale(0.92); }
+
+/* ============================================================ PHOTO VIEWER */
+.photo-viewer {
+  position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,0.92);
+  display: grid; place-items: center; padding: 24px; animation: fade-in 0.16s var(--ease);
+}
+.photo-viewer img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; touch-action: pinch-zoom; }
+.viewer-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 16px; color: #fff; background: rgba(255,255,255,0.12); }
+.viewer-close:hover { background: rgba(255,255,255,0.2); color: #fff; }
+.bubble-img { cursor: zoom-in; }

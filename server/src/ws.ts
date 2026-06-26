@@ -8,6 +8,7 @@ import {
   storeMessage, fetchInbox, deleteMessage, purgeExpired,
   storeInvite, fetchInvites, clearInvites
 } from "./messages.js";
+import { notifyUser } from "./push.js";
 import type { WsFrame, MessagePayload } from "../../shared/types.js";
 
 interface Conn { ws: WebSocket; userId: number; username: string; }
@@ -89,6 +90,9 @@ export function attachWs(server: Server, db: Db, secret: string) {
           if (peer) {
             send(peer.ws, { t: "message", ...deliver(frame, conn.username, frame.to, id, createdAt) });
             deleteMessage(db, id); // delivered live, do not keep
+          } else {
+            // recipient offline: nudge their devices via web push (generic, no content)
+            void notifyUser(db, recipientId);
           }
           break;
         }
@@ -138,6 +142,28 @@ export function attachWs(server: Server, db: Db, secret: string) {
           const recipientId = getUserId(db, frame.to);
           const peer = recipientId ? online.get(recipientId) : null;
           if (peer) send(peer.ws, { t: "pin", to: frame.to, from: conn.username, msgId: frame.msgId, unpin: frame.unpin, groupId: frame.groupId });
+          break;
+        }
+        case "request-accept": {
+          const recipientId = getUserId(db, frame.to);
+          const peer = recipientId ? online.get(recipientId) : null;
+          if (peer) send(peer.ws, { t: "request-accept", to: frame.to, from: conn.username });
+          break;
+        }
+        case "edit": {
+          const recipientId = getUserId(db, frame.to);
+          const peer = recipientId ? online.get(recipientId) : null;
+          if (peer) send(peer.ws, { t: "edit", to: frame.to, from: conn.username, msgId: frame.msgId, ciphertext: frame.ciphertext, nonce: frame.nonce, groupId: frame.groupId });
+          break;
+        }
+        case "unsend": {
+          const recipientId = getUserId(db, frame.to);
+          if (recipientId) {
+            // remove from the offline inbox too, so an unsent message never lands
+            deleteMessage(db, frame.msgId);
+            const peer = online.get(recipientId);
+            if (peer) send(peer.ws, { t: "unsend", to: frame.to, from: conn.username, msgId: frame.msgId, groupId: frame.groupId });
+          }
           break;
         }
         case "call-offer": case "call-answer": case "call-ice": case "call-end": {

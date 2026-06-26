@@ -12,7 +12,7 @@ import { VoiceBubble } from "./VoiceBubble.js";
 import {
   IconLock, IconLockOpen, IconShield, IconSend, IconTimer, IconCheck, IconChecks,
   IconImage, IconUsers, IconBack, IconReply, IconSmile, IconClose, IconMic, IconTrash,
-  IconPin, IconSearch, IconChevUp, IconChevDown, IconPhone
+  IconPin, IconSearch, IconChevUp, IconChevDown, IconPhone, IconCopy, IconPencil
 } from "./icons.js";
 
 function highlight(text: string, q: string): (string | JSX.Element)[] {
@@ -34,8 +34,9 @@ const TTLS = [{ label: "Off", v: 0 }, { label: "10s", v: 10 }, { label: "1m", v:
 const QUICK = ["❤️", "👍", "😂", "🔥", "😮", "😢", "🙏", "🎉"];
 const PICKER = ["😀","😂","🥹","😍","😎","🤔","😴","😭","😡","👍","👎","🙏","👏","🙌","🔥","✨","❤️","🧡","💜","💙","💚","🤍","🎉","🎁","✅","❌","⚡","💡","📎","📷","🎧","🍕","☕","🌙","⭐","💯","👀","🤝","🫶","🤯"];
 
-export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
-  { conv: Conv; ws: WsClient; onChange: () => void; onVerify: () => void; onBack: () => void; onCall: (peer: string) => void }) {
+export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isRequest, pendingAccept, onAccept, onDecline, unreadAt = 0 }:
+  { conv: Conv; ws: WsClient; onChange: () => void; onVerify: () => void; onBack: () => void; onCall: (peer: string) => void;
+    isRequest: boolean; pendingAccept: boolean; onAccept: () => void; onDecline: () => void; unreadAt?: number }) {
   const store = useStore(); const session = store.session!;
   const [text, setText] = useState(""); const [ttl, setTtl] = useState(0); const [secret, setSecret] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -47,8 +48,13 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
   const [chatQ, setChatQ] = useState("");
   const [matchIdx, setMatchIdx] = useState(0);
   const [sheetFor, setSheetFor] = useState<ChatMessage | null>(null);
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [viewer, setViewer] = useState<string | null>(null);
+  const touchStart = useRef<{ x: number; y: number; el: HTMLElement | null }>({ x: 0, y: 0, el: null });
+  const [atBottom, setAtBottom] = useState(true);
   const recRef = useRef<VoiceRecorder | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const msgsRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const lastTyped = useRef(0);
@@ -58,6 +64,14 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
   const kbInset = useViewportInset();
 
   useEffect(() => { const t = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(t); }, []);
+  // Load this chat's saved draft when switching conversations.
+  useEffect(() => { setText(store.drafts.get(conv.id) ?? ""); setEditing(null); setReplyTo(null); /* eslint-disable-next-line */ }, [conv.id]);
+
+  function onMsgScroll() {
+    const el = msgsRef.current; if (!el) return;
+    setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+  }
+  function jumpToBottom() { endRef.current?.scrollIntoView({ behavior: "smooth" }); }
 
   const isGroup = conv.kind === "group";
   const title = isGroup ? conv.group.name : "@" + conv.peer;
@@ -71,6 +85,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
   const now = Date.now();
   const all = (store.messages.get(conv.id) ?? []).filter(m => !m.expiresAt || m.expiresAt > now);
   const byId = useMemo(() => { const m = new Map<string, ChatMessage>(); for (const x of all) m.set(x.id, x); return m; }, [all]);
+  const firstUnreadIdx = unreadAt > 0 ? Math.max(0, all.length - unreadAt) : -1;
   const pinnedIds = store.pinned.get(conv.id) ?? [];
   const pinnedMsgs = pinnedIds.map(id => byId.get(id)).filter(Boolean) as ChatMessage[];
   const matches = chatQ.trim() ? all.filter(m => m.kind === "text" && m.text.toLowerCase().includes(chatQ.trim().toLowerCase())) : [];
@@ -90,7 +105,35 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
     store.messages.set(conv.id, list); onChange();
   }
 
+  function beginEdit(m: ChatMessage) {
+    setEditing(m); setText(m.text); setReplyTo(null); setSheetFor(null);
+    requestAnimationFrame(() => taRef.current?.focus());
+  }
+  function deleteMsg(m: ChatMessage) {
+    setSheetFor(null);
+    const list = store.messages.get(conv.id) ?? [];
+    const i = list.findIndex(x => x.id === m.id); if (i >= 0) list.splice(i, 1);
+    store.messages.set(conv.id, list);
+    if (!m.secret) for (const r of recipients) {
+      const id = recipients.length > 1 ? `${m.id}#${r}` : m.id;
+      ws.sendUnsend(r, id, isGroup ? conv.id.slice(2) : undefined);
+    }
+    onChange();
+  }
+
   function sendText() {
+    if (editing) {
+      const body = text.trim();
+      if (!body) { setEditing(null); setText(""); return; }
+      editing.text = body; editing.editedAt = Date.now();
+      for (const r of recipients) {
+        const key = store.partnerKeys.get(r); if (!key) continue;
+        const enc = encryptMessage(body, key, session.privateKey);
+        const id = recipients.length > 1 ? `${editing.id}#${r}` : editing.id;
+        ws.sendEdit(r, id, enc.ciphertext, enc.nonce, isGroup ? conv.id.slice(2) : undefined);
+      }
+      setEditing(null); setText(""); onChange(); return;
+    }
     const body = text.trim(); if (!body) return;
     const effTtl = secret ? (ttl || 30) : ttl;
     const id = crypto.randomUUID();
@@ -106,7 +149,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
       if (secret) ws.sendSecret(payload); else ws.send(payload);
     }
     pushLocal({ id, text: body, kind: "text", replyToId, secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
-    setText(""); setReplyTo(null); setEmojiOpen(false);
+    setText(""); setReplyTo(null); setEmojiOpen(false); store.drafts.delete(conv.id);
   }
 
   async function sendImage(file: File) {
@@ -196,13 +239,30 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
     return { who: m.mine ? "You" : "@" + m.from, body: m.kind === "image" ? "Photo" : m.kind === "voice" ? "Voice message" : m.text };
   }
 
-  function longPress(m: ChatMessage) {
+  // Combined touch gesture: long-press opens the action sheet, a short swipe-right
+  // starts a reply. Horizontal movement cancels the long-press timer.
+  function touchHandlers(m: ChatMessage) {
     if (!touch) return {};
     const clear = () => { if (lpTimer.current) { clearTimeout(lpTimer.current); lpTimer.current = null; } };
     return {
-      onTouchStart: () => { clear(); lpTimer.current = setTimeout(() => setSheetFor(m), 450); },
-      onTouchEnd: clear,
-      onTouchMove: clear
+      onTouchStart: (e: React.TouchEvent) => {
+        const t = e.touches[0];
+        touchStart.current = { x: t.clientX, y: t.clientY, el: e.currentTarget as HTMLElement };
+        clear(); lpTimer.current = setTimeout(() => setSheetFor(m), 450);
+      },
+      onTouchMove: (e: React.TouchEvent) => {
+        const t = e.touches[0]; const s = touchStart.current;
+        const dx = t.clientX - s.x, dy = t.clientY - s.y;
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) clear();
+        if (s.el && dx > 0 && Math.abs(dx) > Math.abs(dy)) s.el.style.transform = `translateX(${Math.min(dx, 70)}px)`;
+      },
+      onTouchEnd: (e: React.TouchEvent) => {
+        clear();
+        const t = e.changedTouches[0]; const s = touchStart.current;
+        const dx = t.clientX - s.x, dy = t.clientY - s.y;
+        if (s.el) { s.el.style.transition = "transform 0.18s var(--ease)"; s.el.style.transform = ""; setTimeout(() => { if (s.el) s.el.style.transition = ""; }, 200); }
+        if (dx > 60 && Math.abs(dx) > Math.abs(dy)) { setReplyTo(m); taRef.current?.focus(); }
+      }
     };
   }
 
@@ -270,7 +330,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
         </div>
       )}
 
-      <div className="messages">
+      <div className="messages" ref={msgsRef} onScroll={onMsgScroll}>
         {all.length === 0 && (
           <div className="thread-empty">
             {isGroup ? <span className="group-ava lg"><IconUsers size={26} /></span> : <Avatar seed={avatarSeed} style={pp?.style} accent={pp?.accent} label={peer} photoUrl={store.avatarPhotos.get(peer)} size={56} />}
@@ -292,20 +352,22 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
           const spp = isGroup ? store.profiles.get(m.from) : pp;
           return (
             <div key={m.id}>
+              {i === firstUnreadIdx && <div className="new-sep"><span>New messages</span></div>}
               {newDay && <div className="day-sep"><span>{dayLabel(m.createdAt)}</span></div>}
               <div id={`msg-${m.id}`} className={`row ${m.mine ? "mine" : "theirs"} ${grouped && !newDay ? "grouped" : ""}`}>
                 {isGroup && !m.mine && (
                   <span className="row-ava">{(!grouped || newDay) ? <Avatar seed={store.partnerKeys.get(m.from) ?? m.from} style={spp?.style} accent={spp?.accent} label={m.from} photoUrl={store.avatarPhotos.get(m.from)} size={28} /> : null}</span>
                 )}
-                <div className="bubble-wrap" {...longPress(m)}>
+                <div className="bubble-wrap" {...touchHandlers(m)}>
                   <div className={`bubble ${m.secret ? "secret" : ""} ${m.kind === "image" ? "has-image" : ""} ${m.kind === "voice" ? "has-voice" : ""}`}>
                     {showSender && <span className="bubble-sender">@{m.from}</span>}
                     {quote && <span className="quote"><b>{quote.who}</b>{quote.body}</span>}
-                    {m.kind === "image" && m.imageUrl && <img className="bubble-img" src={m.imageUrl} alt="" loading="lazy" />}
+                    {m.kind === "image" && m.imageUrl && <img className="bubble-img" src={m.imageUrl} alt="" loading="lazy" onClick={() => setViewer(m.imageUrl!)} />}
                     {m.kind === "voice" && m.imageUrl && <VoiceBubble src={m.imageUrl} duration={m.duration} seed={m.id} />}
                     {m.text && <span className="bubble-text">{chatQ.trim() ? highlight(m.text, chatQ.trim()) : m.text}</span>}
                     <span className="bubble-meta">
                       {m.expiresAt && <span className="countdown"><IconTimer size={12} /> {secondsLeft(m.expiresAt, now)}s</span>}
+                      {m.editedAt && <span className="bubble-edited">edited</span>}
                       <span className="bubble-time">{clockTime(m.createdAt)}</span>
                       {m.mine && m.status && (m.status === "delivered" ? <IconChecks size={14} className="tick done" /> : <IconCheck size={14} className="tick" />)}
                     </span>
@@ -313,7 +375,10 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
                   <div className="msg-tools">
                     <button title="React" onClick={e => { e.stopPropagation(); setReactFor(reactFor === m.id ? null : m.id); }}><IconSmile size={15} /></button>
                     <button title="Reply" onClick={() => { setReplyTo(m); taRef.current?.focus(); }}><IconReply size={15} /></button>
+                    {m.kind === "text" && <button title="Copy" onClick={() => navigator.clipboard?.writeText(m.text)}><IconCopy size={15} /></button>}
                     <button title={pinnedIds.includes(m.id) ? "Unpin" : "Pin"} className={pinnedIds.includes(m.id) ? "on" : ""} onClick={() => togglePin(m)}><IconPin size={15} /></button>
+                    {m.mine && m.kind === "text" && <button title="Edit" onClick={() => beginEdit(m)}><IconPencil size={15} /></button>}
+                    {m.mine && <button title="Delete" onClick={() => deleteMsg(m)}><IconTrash size={15} /></button>}
                   </div>
                   {reactFor === m.id && (
                     <div className="react-bar" onClick={e => e.stopPropagation()}>
@@ -344,7 +409,10 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
                 {QUICK.map(e => <button key={e} onClick={() => { toggleReaction(sheetFor, e); setSheetFor(null); }}>{e}</button>)}
               </div>
               <button className="sheet-row" onClick={() => { setReplyTo(sheetFor); setSheetFor(null); taRef.current?.focus(); }}><IconReply size={18} /> Reply</button>
+              {sheetFor.kind === "text" && <button className="sheet-row" onClick={() => { navigator.clipboard?.writeText(sheetFor.text); setSheetFor(null); }}><IconCopy size={18} /> Copy</button>}
               <button className="sheet-row" onClick={() => { togglePin(sheetFor); setSheetFor(null); }}><IconPin size={18} /> {pinnedIds.includes(sheetFor.id) ? "Unpin" : "Pin"}</button>
+              {sheetFor.mine && sheetFor.kind === "text" && <button className="sheet-row" onClick={() => beginEdit(sheetFor)}><IconPencil size={18} /> Edit</button>}
+              {sheetFor.mine && <button className="sheet-row danger" onClick={() => deleteMsg(sheetFor)}><IconTrash size={18} /> Delete</button>}
               <button className="sheet-row cancel" onClick={() => setSheetFor(null)}>Cancel</button>
             </div>
           </div>
@@ -352,7 +420,28 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
         <div ref={endRef} />
       </div>
 
-      {replyTo && (
+      {!atBottom && (
+        <button className="jump-bottom" onClick={jumpToBottom} aria-label="Scroll to latest"><IconChevDown size={20} /></button>
+      )}
+
+      {viewer && (
+        <div className="photo-viewer" onClick={() => setViewer(null)}>
+          <button className="icon-btn viewer-close" aria-label="Close"><IconClose size={22} /></button>
+          <img src={viewer} alt="" onClick={e => e.stopPropagation()} />
+        </div>
+      )}
+
+      {editing && (
+        <div className="reply-chip">
+          <IconPencil size={15} />
+          <div className="reply-chip-body">
+            <b>Editing</b>
+            <span>{editing.text}</span>
+          </div>
+          <button className="icon-btn" onClick={() => { setEditing(null); setText(""); }} aria-label="Cancel edit"><IconClose size={16} /></button>
+        </div>
+      )}
+      {replyTo && !editing && (
         <div className="reply-chip">
           <IconReply size={15} />
           <div className="reply-chip-body">
@@ -363,6 +452,18 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
         </div>
       )}
 
+      {pendingAccept && !isRequest && (
+        <div className="pending-banner"><IconTimer size={14} /> Request sent. Waiting for {title} to accept it.</div>
+      )}
+      {isRequest ? (
+        <footer className="request-bar">
+          <span className="request-bar-text">{title} wants to message you.</span>
+          <div className="request-bar-actions">
+            <button className="ghost-btn" onClick={onDecline}><IconTrash size={16} /> Delete</button>
+            <button className="primary sm" onClick={onAccept}>Accept</button>
+          </div>
+        </footer>
+      ) : (
       <footer className="composer">
         {recording ? (
           <div className="recording">
@@ -392,7 +493,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
             </label>
             <textarea
               ref={taRef} className="compose-input" rows={1} value={text} placeholder={secret ? "Secret message" : `Message ${title}`}
-              onChange={e => { setText(e.target.value); emitTyping(); }}
+              onChange={e => { setText(e.target.value); if (!editing) store.drafts.set(conv.id, e.target.value); emitTyping(); }}
               onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText(); } }}
             />
             {text.trim()
@@ -401,6 +502,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
           </>
         )}
       </footer>
+      )}
     </div>
   );
 }

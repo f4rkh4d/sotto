@@ -63,6 +63,9 @@ export type WsFrame =
   | ({ t: "profile-photo" } & PhotoPayload)
   | { t: "profile-request"; to: string; from?: string }
   | { t: "pin"; to: string; from?: string; msgId: string; unpin?: boolean; groupId?: string }
+  | { t: "request-accept"; to: string; from?: string }
+  | { t: "edit"; to: string; from?: string; msgId: string; ciphertext: string; nonce: string; groupId?: string }
+  | { t: "unsend"; to: string; from?: string; msgId: string; groupId?: string }
   | { t: "call-offer"; to: string; from?: string; sdp: string }
   | { t: "call-answer"; to: string; from?: string; sdp: string }
   | { t: "call-ice"; to: string; from?: string; candidate: string }

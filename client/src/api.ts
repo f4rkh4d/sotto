@@ -6,32 +6,40 @@ export interface Session {
   genStyle?: string; genAccent?: number;
 }
 
+// Usernames are case-insensitive. Normalize here so key derivation (which uses
+// the username as salt) and server storage both use the canonical lowercase form.
+export function normHandle(username: string): string {
+  return username.trim().toLowerCase();
+}
+
 export async function register(username: string, password: string): Promise<Session> {
   await ready;
-  const { authKey, wrapKey } = await deriveKeys(password, username);
+  const handle = normHandle(username);
+  const { authKey, wrapKey } = await deriveKeys(password, handle);
   const id = await generateIdentity();
   const wrapped = wrapPrivateKey(id.privateKey, wrapKey);
   const res = await fetch("/api/register", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username, authKey, publicKey: id.publicKey, ...wrapped })
+    body: JSON.stringify({ username: handle, authKey, publicKey: id.publicKey, ...wrapped })
   });
   if (!res.ok) throw new Error((await res.json()).error ?? "register failed");
   const { jwt } = await res.json();
-  return { jwt, username, publicKey: id.publicKey, privateKey: id.privateKey };
+  return { jwt, username: handle, publicKey: id.publicKey, privateKey: id.privateKey };
 }
 
 export async function login(username: string, password: string): Promise<Session> {
   await ready;
-  const { authKey, wrapKey } = await deriveKeys(password, username);
+  const handle = normHandle(username);
+  const { authKey, wrapKey } = await deriveKeys(password, handle);
   const res = await fetch("/api/login", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username, authKey })
+    body: JSON.stringify({ username: handle, authKey })
   });
   if (!res.ok) throw new Error("invalid credentials");
   const data = await res.json() as LoginResult;
   const privateKey = unwrapPrivateKey(data.encryptedPrivateKey, data.nonce, wrapKey);
-  const keyRes = await fetchPublicKey(username);
-  return { jwt: data.jwt, username, publicKey: keyRes.publicKey, privateKey, genStyle: keyRes.genStyle, genAccent: keyRes.genAccent };
+  const keyRes = await fetchPublicKey(handle);
+  return { jwt: data.jwt, username: handle, publicKey: keyRes.publicKey, privateKey, genStyle: keyRes.genStyle, genAccent: keyRes.genAccent };
 }
 
 export async function fetchPublicKey(username: string): Promise<PublicKeyResult> {
@@ -96,5 +104,8 @@ export class WsClient {
   sendProfilePhoto(p: Omit<Extract<WsFrame, { t: "profile-photo" }>, "t">) { this.raw({ t: "profile-photo", ...p }); }
   sendProfileRequest(to: string) { this.raw({ t: "profile-request", to }); }
   sendPin(to: string, msgId: string, unpin: boolean, groupId?: string) { this.raw({ t: "pin", to, msgId, unpin, groupId }); }
+  sendRequestAccept(to: string) { this.raw({ t: "request-accept", to }); }
+  sendEdit(to: string, msgId: string, ciphertext: string, nonce: string, groupId?: string) { this.raw({ t: "edit", to, msgId, ciphertext, nonce, groupId }); }
+  sendUnsend(to: string, msgId: string, groupId?: string) { this.raw({ t: "unsend", to, msgId, groupId }); }
   sendCallSignal(s: Extract<WsFrame, { t: "call-offer" | "call-answer" | "call-ice" | "call-end" }>) { this.raw(s); }
 }

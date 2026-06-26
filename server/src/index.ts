@@ -5,6 +5,7 @@ import type { Db } from "./db.js";
 import { openDb } from "./db.js";
 import { registerUser, loginUser, verifyJwt } from "./auth.js";
 import { getPublicKey, setProfile } from "./keys.js";
+import { getVapid, saveSubscription, deleteSubscription, type PushSub } from "./push.js";
 import { attachWs } from "./ws.js";
 import type { RegisterBody, LoginBody, ProfileBody } from "../../shared/types.js";
 
@@ -57,6 +58,26 @@ export function buildApp(db: Db, secret: string): FastifyInstance {
         { urls: [`turn:${host}:3478?transport=udp`, `turn:${host}:3478?transport=tcp`], username, credential }
       ]
     };
+  });
+
+  app.get("/api/push/key", async () => {
+    return { publicKey: getVapid(db).publicKey };
+  });
+
+  app.post("/api/push/subscribe", async (req, reply) => {
+    const userId = requireUser(req, reply);
+    if (userId === null) return;
+    const sub = req.body as PushSub;
+    if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) return reply.code(400).send({ error: "bad subscription" });
+    saveSubscription(db, userId, sub);
+    return { ok: true };
+  });
+
+  app.post("/api/push/unsubscribe", async (req, reply) => {
+    if (requireUser(req, reply) === null) return;
+    const { endpoint } = req.body as { endpoint: string };
+    if (endpoint) deleteSubscription(db, endpoint);
+    return { ok: true };
   });
 
   app.post("/api/profile", async (req, reply) => {

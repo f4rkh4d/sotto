@@ -19,6 +19,9 @@ export interface Snapshot {
   pinned: [string, string[]][];
   reactions: [string, Reaction[]][];
   unread: [string, number][];
+  accepted?: string[];
+  pendingOut?: string[];
+  drafts?: [string, string][];
 }
 export interface PersistInput {
   messages: Map<string, ChatMessage[]>;
@@ -28,6 +31,9 @@ export interface PersistInput {
   pinned: Map<string, string[]>;
   reactions: Map<string, Reaction[]>;
   unread: Map<string, number>;
+  accepted: Set<string>;
+  pendingOut: Set<string>;
+  drafts: Map<string, string>;
 }
 export type DecodedSnapshot = PersistInput;
 
@@ -50,7 +56,10 @@ export function encodeSnapshot(c: PersistInput): Snapshot {
     profiles: [...c.profiles.entries()],
     pinned: [...c.pinned.entries()],
     reactions: [...c.reactions.entries()],
-    unread: [...c.unread.entries()]
+    unread: [...c.unread.entries()],
+    accepted: [...c.accepted],
+    pendingOut: [...c.pendingOut],
+    drafts: [...c.drafts.entries()].filter(([, v]) => v.trim().length > 0)
   };
 }
 
@@ -73,7 +82,10 @@ export function decodeSnapshot(s: Snapshot, now: number): DecodedSnapshot {
     profiles: new Map(s.profiles ?? []),
     pinned: new Map(s.pinned ?? []),
     reactions: new Map(s.reactions ?? []),
-    unread: new Map(s.unread ?? [])
+    unread: new Map(s.unread ?? []),
+    accepted: new Set(s.accepted ?? []),
+    pendingOut: new Set(s.pendingOut ?? []),
+    drafts: new Map(s.drafts ?? [])
   };
 }
 

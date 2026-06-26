@@ -21,7 +21,10 @@ function freshCollections() {
     pinned: new Map<string, string[]>(),
     unread: new Map<string, number>(),
     online: new Set<string>(),
-    typing: new Map<string, Set<string>>()
+    typing: new Map<string, Set<string>>(),
+    accepted: new Set<string>(),
+    pendingOut: new Set<string>(),
+    drafts: new Map<string, string>()
   };
 }
 
@@ -38,7 +41,8 @@ export function App() {
     const c = collections.current;
     return {
       messages: c.messages, groups: c.groups, partnerKeys: c.partnerKeys,
-      profiles: c.profiles, pinned: c.pinned, reactions: c.reactions, unread: c.unread
+      profiles: c.profiles, pinned: c.pinned, reactions: c.reactions, unread: c.unread,
+      accepted: c.accepted, pendingOut: c.pendingOut, drafts: c.drafts
     };
   }
   function requestPersist() {
@@ -59,6 +63,8 @@ export function App() {
           c.messages = decoded.messages; c.groups = decoded.groups;
           c.partnerKeys = decoded.partnerKeys; c.profiles = decoded.profiles;
           c.pinned = decoded.pinned; c.reactions = decoded.reactions; c.unread = decoded.unread;
+          c.accepted = decoded.accepted; c.pendingOut = decoded.pendingOut;
+          c.drafts = decoded.drafts;
         }
       }
       setSession(s); setBooting(false);
