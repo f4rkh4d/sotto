@@ -118,7 +118,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
       };
       if (secret) ws.sendSecret(payload); else ws.send(payload);
     }
-    pushLocal({ id, text: "", kind: "image", imageUrl: bytesToObjectUrl(img.bytes, img.mime), mime: img.mime, secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
+    pushLocal({ id, text: "", kind: "image", imageUrl: bytesToObjectUrl(img.bytes, img.mime), bytes: img.bytes, mime: img.mime, secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
   }
 
   async function startRec() {
@@ -146,7 +146,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
       };
       if (secret) ws.sendSecret(payload); else ws.send(payload);
     }
-    pushLocal({ id, text: "", kind: "voice", imageUrl: bytesToObjectUrl(v.bytes, v.mime), mime: v.mime, duration: Math.round(v.duration), secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
+    pushLocal({ id, text: "", kind: "voice", imageUrl: bytesToObjectUrl(v.bytes, v.mime), bytes: v.bytes, mime: v.mime, duration: Math.round(v.duration), secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
   }
 
   function toggleReaction(msg: ChatMessage, emoji: string) {
