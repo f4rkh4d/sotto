@@ -1,47 +1,58 @@
-// Sotto push relay. Deployed on a host with open egress (hq), it forwards
-// already-encrypted, VAPID-signed Web Push requests built by the Sotto server
-// (which runs on a host that cannot reach FCM/Mozilla push endpoints directly).
+// Sotto push notifier. Runs on a host with open egress (hq). The Sotto server
+// runs on a host whose egress is filtered and cannot reach FCM/Mozilla push
+// services, so it only enqueues "notify user" events. This notifier polls the
+// Sotto server's drain endpoint, then sends the actual Web Push from here.
 //
-// The relay is dumb and content-blind: it sees an opaque ciphertext body and
-// signed headers, never plaintext, subscription keys, or the VAPID private key.
+// It sends a generic "New message" payload (no content, no sender) so the push
+// provider never learns who is talking to whom. VAPID keys are shared with the
+// Sotto server (same keypair) so subscriptions match the public key clients used.
 //
-// Run: PORT=3092 RELAY_KEY=<shared-secret> node push-relay.js
-// Lock down: only the Sotto server should know RELAY_KEY.
+// Env:
+//   SOTTO_URL     e.g. https://sotto.my
+//   RELAY_KEY     shared secret matching the server's PUSH_RELAY_KEY
+//   VAPID_PUBLIC  VAPID public key  (same as server)
+//   VAPID_PRIVATE VAPID private key (same as server)
+//   VAPID_SUBJECT mailto: subject (optional)
+//   POLL_MS       poll interval (default 5000)
+// Run: node push-relay.js
 
-const http = require("node:http");
+const webpush = require("web-push");
 
-const PORT = Number(process.env.PORT || 3092);
+const SOTTO_URL = (process.env.SOTTO_URL || "https://sotto.my").replace(/\/$/, "");
 const RELAY_KEY = process.env.RELAY_KEY || "";
+const POLL_MS = Number(process.env.POLL_MS || 5000);
 
-const server = http.createServer((req, res) => {
-  if (req.method === "GET" && req.url === "/health") {
-    res.writeHead(200, { "content-type": "text/plain" });
-    res.end("ok");
-    return;
-  }
-  if (req.method !== "POST" || req.url !== "/relay") {
-    res.writeHead(404); res.end(); return;
-  }
-  if (RELAY_KEY && req.headers["x-relay-key"] !== RELAY_KEY) {
-    res.writeHead(401); res.end("unauthorized"); return;
-  }
-  let body = "";
-  req.on("data", c => { body += c; if (body.length > 256 * 1024) req.destroy(); });
-  req.on("end", async () => {
-    try {
-      const { endpoint, method, headers, body: b64 } = JSON.parse(body);
-      if (!endpoint || typeof endpoint !== "string") { res.writeHead(400); res.end("bad request"); return; }
-      const upstream = await fetch(endpoint, {
-        method: method || "POST",
-        headers: headers || {},
-        body: b64 ? Buffer.from(b64, "base64") : undefined
-      });
-      res.writeHead(upstream.status, { "content-type": "text/plain" });
-      res.end(String(upstream.status));
-    } catch (e) {
-      res.writeHead(502); res.end("relay error");
+webpush.setVapidDetails(
+  process.env.VAPID_SUBJECT || "mailto:hello@sotto.my",
+  process.env.VAPID_PUBLIC,
+  process.env.VAPID_PRIVATE
+);
+
+const PAYLOAD = JSON.stringify({ title: "Sotto", body: "New message" });
+
+async function tick() {
+  try {
+    const res = await fetch(`${SOTTO_URL}/api/push/pending`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-relay-key": RELAY_KEY }
+    });
+    if (!res.ok) return;
+    const { subscriptions } = await res.json();
+    if (!Array.isArray(subscriptions) || !subscriptions.length) return;
+    for (const sub of subscriptions) {
+      try {
+        await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, PAYLOAD);
+      } catch (e) {
+        // dead subscriptions (404/410) are dropped server-side on next failure;
+        // nothing actionable here, just keep going.
+      }
     }
-  });
-});
+    console.log(`[push] delivered ${subscriptions.length}`);
+  } catch (e) {
+    // server unreachable this round - try again next tick.
+  }
+}
 
-server.listen(PORT, () => console.log(`sotto push-relay on :${PORT}`));
+console.log(`sotto push-notifier polling ${SOTTO_URL} every ${POLL_MS}ms`);
+setInterval(tick, POLL_MS);
+tick();

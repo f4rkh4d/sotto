@@ -11,8 +11,6 @@ export interface PushSub {
   keys: { p256dh: string; auth: string };
 }
 
-let configured = false;
-
 // VAPID keys persist in the meta table so they survive restarts without manual
 // .env setup. In production they can be pinned via VAPID_PUBLIC/VAPID_PRIVATE.
 export function getVapid(db: Db): { publicKey: string; privateKey: string } {
@@ -27,14 +25,6 @@ export function getVapid(db: Db): { publicKey: string; privateKey: string } {
     put.run("vapid_public", pub); put.run("vapid_private", priv);
   }
   return { publicKey: pub, privateKey: priv };
-}
-
-function ensureConfigured(db: Db): void {
-  if (configured) return;
-  const { publicKey, privateKey } = getVapid(db);
-  const subject = process.env.VAPID_SUBJECT ?? "mailto:hello@sotto.chat";
-  webpush.setVapidDetails(subject, publicKey, privateKey);
-  configured = true;
 }
 
 export function saveSubscription(db: Db, userId: number, sub: PushSub): void {
@@ -52,32 +42,24 @@ export function fetchSubscriptions(db: Db, userId: number): PushSub[] {
   return rows.map(r => ({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }));
 }
 
-// Fire-and-forget a generic notification to every device the user registered.
-// If PUSH_RELAY_URL is set, the encrypted request is built locally (all crypto
-// stays here) and forwarded through a relay with open egress - the host this
-// runs on (RU) cannot reach FCM/Mozilla push services directly. The relay only
-// sees an already-encrypted, VAPID-signed blob; never plaintext or private keys.
-export async function notifyUser(db: Db, userId: number): Promise<void> {
-  ensureConfigured(db);
-  const payload = JSON.stringify({ title: "Sotto", body: "New message" });
-  const relay = process.env.PUSH_RELAY_URL;
-  const relayKey = process.env.PUSH_RELAY_KEY;
-  for (const sub of fetchSubscriptions(db, userId)) {
-    try {
-      if (relay) {
-        const d = webpush.generateRequestDetails({ endpoint: sub.endpoint, keys: sub.keys }, payload);
-        const res = await fetch(relay, {
-          method: "POST",
-          headers: { "content-type": "application/json", ...(relayKey ? { "x-relay-key": relayKey } : {}) },
-          body: JSON.stringify({ endpoint: d.endpoint, method: d.method, headers: d.headers, body: Buffer.from(d.body as Buffer).toString("base64") })
-        });
-        if (res.status === 404 || res.status === 410) deleteSubscription(db, sub.endpoint);
-      } else {
-        await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload);
-      }
-    } catch (e: any) {
-      // 404/410 mean the subscription is dead - drop it.
-      if (e?.statusCode === 404 || e?.statusCode === 410) deleteSubscription(db, sub.endpoint);
-    }
-  }
+// This host (RU) cannot reach FCM/Mozilla push services - its egress is filtered
+// (only Let's Encrypt is reachable). So we do NOT send push here. Instead we
+// enqueue "notify this user" and an external notifier on an open-egress host
+// (hq) polls /api/push/pending, sends the actual push, and the queue is cleared.
+// VAPID keys are env-pinned (VAPID_PUBLIC/PRIVATE) and shared with that notifier
+// so the subscriptions it sends to match the public key clients subscribed with.
+
+export function notifyUser(db: Db, userId: number): void {
+  db.prepare("INSERT OR REPLACE INTO pending_push (user_id, created_at) VALUES (?, ?)").run(userId, Date.now());
+}
+
+// Drain the pending queue: return every subscription belonging to a queued user,
+// then clear the queue. Called by the external notifier (authenticated).
+export function takePending(db: Db): PushSub[] {
+  const ids = (db.prepare("SELECT user_id FROM pending_push").all() as any[]).map(r => r.user_id);
+  if (!ids.length) return [];
+  const subs: PushSub[] = [];
+  for (const id of ids) subs.push(...fetchSubscriptions(db, id));
+  db.prepare("DELETE FROM pending_push").run();
+  return subs;
 }

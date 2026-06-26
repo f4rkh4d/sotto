@@ -5,7 +5,7 @@ import type { Db } from "./db.js";
 import { openDb } from "./db.js";
 import { registerUser, loginUser, verifyJwt } from "./auth.js";
 import { getPublicKey, setProfile } from "./keys.js";
-import { getVapid, saveSubscription, deleteSubscription, type PushSub } from "./push.js";
+import { getVapid, saveSubscription, deleteSubscription, takePending, type PushSub } from "./push.js";
 import { attachWs } from "./ws.js";
 import type { RegisterBody, LoginBody, ProfileBody } from "../../shared/types.js";
 
@@ -71,6 +71,15 @@ export function buildApp(db: Db, secret: string): FastifyInstance {
     if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) return reply.code(400).send({ error: "bad subscription" });
     saveSubscription(db, userId, sub);
     return { ok: true };
+  });
+
+  // Drained by the external open-egress notifier (hq). Authenticated with a
+  // shared key; returns the subscriptions queued for notification and clears
+  // the queue. Returns only opaque subscription objects, no message content.
+  app.post("/api/push/pending", async (req, reply) => {
+    const key = process.env.PUSH_RELAY_KEY;
+    if (!key || req.headers["x-relay-key"] !== key) return reply.code(401).send({ error: "unauthorized" });
+    return { subscriptions: takePending(db) };
   });
 
   app.post("/api/push/unsubscribe", async (req, reply) => {
