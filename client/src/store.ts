@@ -3,9 +3,10 @@ import type { Session } from "./api.js";
 
 export interface ChatMessage {
   id: string; from: string; to: string; text: string;
-  kind: "text" | "image" | "voice";
+  kind: "text" | "image" | "voice" | "video" | "file";
   imageUrl?: string; mime?: string; duration?: number;
-  bytes?: Uint8Array;   // raw decrypted media, kept for persistence (image/voice)
+  fileName?: string; fileSize?: number;   // for kind "file"
+  bytes?: Uint8Array;   // raw decrypted media, kept for persistence (image/voice/video/file)
   replyToId?: string;
   mine: boolean; secret: boolean; expiresAt: number | null; createdAt: number;
   status?: "sent" | "delivered" | "read";

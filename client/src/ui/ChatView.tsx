@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore, type Conv, type ChatMessage } from "../store.js";
 import { encryptMessage, sealBlob, wrapKeyFor } from "../crypto.js";
 import { fileToEncodedImage, bytesToObjectUrl } from "../lib/image.js";
+import { readAttachment, packNamed, formatBytes } from "../lib/file.js";
 import { clockTime, secondsLeft, dayLabel } from "../lib/time.js";
 import { VoiceRecorder, formatDuration } from "../lib/voice.js";
 import type { WsClient } from "../api.js";
@@ -12,7 +13,8 @@ import { VoiceBubble } from "./VoiceBubble.js";
 import {
   IconLock, IconLockOpen, IconShield, IconSend, IconTimer, IconCheck, IconChecks,
   IconImage, IconUsers, IconBack, IconReply, IconSmile, IconClose, IconMic, IconTrash,
-  IconPin, IconSearch, IconChevUp, IconChevDown, IconPhone, IconCopy, IconPencil
+  IconPin, IconSearch, IconChevUp, IconChevDown, IconPhone, IconCopy, IconPencil,
+  IconPaperclip, IconFile, IconDownload
 } from "./icons.js";
 
 function highlight(text: string, q: string): (string | JSX.Element)[] {
@@ -56,6 +58,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
   const endRef = useRef<HTMLDivElement>(null);
   const msgsRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const anyFileRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const lastTyped = useRef(0);
   const lpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -177,6 +180,32 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
     pushLocal({ id, text: "", kind: "image", imageUrl: bytesToObjectUrl(img.bytes, img.mime), bytes: img.bytes, mime: img.mime, secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
   }
 
+  // Video and arbitrary files (images keep their downscaling path in sendImage).
+  async function sendAttachment(file: File) {
+    let att; try { att = await readAttachment(file); } catch (e: any) { alert(e.message); return; }
+    if (att.kind === "image") { await sendImage(file); return; }
+    const raw = att.kind === "file" ? packNamed(att.name, att.bytes) : att.bytes;
+    const sealed = sealBlob(raw);
+    const effTtl = secret ? (ttl || 30) : ttl;
+    const id = crypto.randomUUID();
+    for (const r of recipients) {
+      const key = store.partnerKeys.get(r); if (!key) continue;
+      const wrapped = wrapKeyFor(sealed.key, key, session.privateKey);
+      const payload = {
+        to: r, kind: att.kind, ciphertext: sealed.ciphertext, nonce: sealed.nonce,
+        keyCipher: wrapped.keyCipher, keyNonce: wrapped.keyNonce, mime: att.mime, ttl: effTtl,
+        id: recipients.length > 1 ? `${id}#${r}` : id,
+        groupId: isGroup ? conv.id.slice(2) : undefined, groupName: isGroup ? conv.group.name : undefined
+      };
+      if (secret) ws.sendSecret(payload); else ws.send(payload);
+    }
+    pushLocal({
+      id, text: "", kind: att.kind, imageUrl: bytesToObjectUrl(att.bytes, att.mime), bytes: att.bytes, mime: att.mime,
+      fileName: att.kind === "file" ? att.name : undefined, fileSize: att.kind === "file" ? att.size : undefined,
+      secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent"
+    });
+  }
+
   async function startRec() {
     const r = new VoiceRecorder(); recRef.current = r;
     try { await r.start(); setRecording(true); setRecStart(Date.now()); }
@@ -242,7 +271,9 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
 
   function quotePreview(m: ChatMessage | undefined): { who: string; body: string } | null {
     if (!m) return null;
-    return { who: m.mine ? "You" : "@" + m.from, body: m.kind === "image" ? "Photo" : m.kind === "voice" ? "Voice message" : m.text };
+    const body = m.kind === "image" ? "Photo" : m.kind === "voice" ? "Voice message"
+      : m.kind === "video" ? "Video" : m.kind === "file" ? (m.fileName ?? "File") : m.text;
+    return { who: m.mine ? "You" : "@" + m.from, body };
   }
 
   // Combined touch gesture: long-press opens the action sheet, a short swipe-right
@@ -272,7 +303,11 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
     };
   }
 
-  function onPickFile(e: React.ChangeEvent<HTMLInputElement>) { const f = e.target.files?.[0]; if (f) sendImage(f); e.target.value = ""; }
+  function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    for (const f of files) sendAttachment(f);
+    e.target.value = "";
+  }
   const typingNames = [...typingSet];
 
   return (
@@ -323,7 +358,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
           <IconPin size={14} />
           <div className="pin-body">
             <b>Pinned{pinnedMsgs.length > 1 ? ` · ${pinnedMsgs.length}` : ""}</b>
-            <span>{(() => { const p = pinnedMsgs[pinnedMsgs.length - 1]; return p.kind === "image" ? "Photo" : p.kind === "voice" ? "Voice message" : p.text; })()}</span>
+            <span>{(() => { const p = pinnedMsgs[pinnedMsgs.length - 1]; return quotePreview(p)?.body; })()}</span>
           </div>
           <button className="icon-btn sm" onClick={e => { e.stopPropagation(); togglePin(pinnedMsgs[pinnedMsgs.length - 1]); }} aria-label="Unpin"><IconClose size={15} /></button>
         </div>
@@ -369,6 +404,14 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
                     {showSender && <span className="bubble-sender">@{m.from}</span>}
                     {quote && <span className="quote"><b>{quote.who}</b>{quote.body}</span>}
                     {m.kind === "image" && m.imageUrl && <img className="bubble-img" src={m.imageUrl} alt="" loading="lazy" onClick={() => setViewer(m.imageUrl!)} />}
+                    {m.kind === "video" && m.imageUrl && <video className="bubble-video" src={m.imageUrl} controls preload="metadata" />}
+                    {m.kind === "file" && m.imageUrl && (
+                      <a className="file-chip" href={m.imageUrl} download={m.fileName ?? "file"}>
+                        <span className="file-ico"><IconFile size={18} /></span>
+                        <span className="file-meta"><b>{m.fileName ?? "file"}</b><span>{m.fileSize != null ? formatBytes(m.fileSize) : ""}</span></span>
+                        <IconDownload size={17} className="file-dl" />
+                      </a>
+                    )}
                     {m.kind === "voice" && m.imageUrl && <VoiceBubble src={m.imageUrl} duration={m.duration} seed={m.id} />}
                     {m.text && <span className="bubble-text">{chatQ.trim() ? highlight(m.text, chatQ.trim()) : m.text}</span>}
                     <span className="bubble-meta">
@@ -455,7 +498,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
           <IconReply size={15} />
           <div className="reply-chip-body">
             <b>{replyTo.mine ? "You" : "@" + replyTo.from}</b>
-            <span>{replyTo.kind === "image" ? "Photo" : replyTo.kind === "voice" ? "Voice message" : replyTo.text}</span>
+            <span>{quotePreview(replyTo)?.body}</span>
           </div>
           <button className="icon-btn" onClick={() => setReplyTo(null)} aria-label="Cancel reply"><IconClose size={16} /></button>
         </div>
@@ -484,8 +527,10 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
           </div>
         ) : (
           <>
-            <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPickFile} />
-            <button className="compose-icon" title="Send image" onClick={() => fileRef.current?.click()}><IconImage size={18} /></button>
+            <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={onPickFile} />
+            <input ref={anyFileRef} type="file" multiple hidden onChange={onPickFile} />
+            <button className="compose-icon" title="Photo or video" onClick={() => fileRef.current?.click()}><IconImage size={18} /></button>
+            <button className="compose-icon" title="Attach file" onClick={() => anyFileRef.current?.click()}><IconPaperclip size={18} /></button>
             <div className="emoji-wrap">
               <button className={`compose-icon ${emojiOpen ? "on" : ""}`} title="Emoji" onClick={() => setEmojiOpen(o => !o)}><IconSmile size={18} /></button>
               {emojiOpen && (

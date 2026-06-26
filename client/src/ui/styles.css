@@ -727,3 +727,20 @@ body { overscroll-behavior-y: none; }
 .viewer-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 16px; color: #fff; background: rgba(255,255,255,0.12); }
 .viewer-close:hover { background: rgba(255,255,255,0.2); color: #fff; }
 .bubble-img { cursor: zoom-in; }
+
+/* ============================================================ ATTACHMENTS (video / file) */
+.bubble-video { max-width: min(76vw, 420px); max-height: 60vh; border-radius: 12px; display: block; background: #000; }
+.file-chip {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(255,255,255,0.06); border: 1px solid var(--line-soft); color: inherit; text-decoration: none;
+  min-width: 200px; max-width: 320px;
+}
+.row.mine .file-chip { background: rgba(0,0,0,0.16); border-color: rgba(0,0,0,0.18); }
+.file-chip:hover { background: rgba(255,255,255,0.1); }
+.row.mine .file-chip:hover { background: rgba(0,0,0,0.24); }
+.file-ico { flex: none; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.row.mine .file-ico { background: rgba(0,0,0,0.18); color: var(--on-accent); }
+.file-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.file-meta b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-meta span { font-family: var(--mono); font-size: 11px; opacity: 0.7; }
+.file-dl { flex: none; opacity: 0.7; }

@@ -145,7 +145,7 @@ export async function clearSnapshot(username: string): Promise<void> {
 export function rehydrateMedia(d: DecodedSnapshot, toObjectUrl: (b: Uint8Array, mime: string) => string): void {
   for (const list of d.messages.values()) {
     for (const m of list) {
-      if ((m.kind === "image" || m.kind === "voice") && m.bytes && m.mime) {
+      if ((m.kind === "image" || m.kind === "voice" || m.kind === "video" || m.kind === "file") && m.bytes && m.mime) {
         m.imageUrl = toObjectUrl(m.bytes, m.mime);
       }
     }

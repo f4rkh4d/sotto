@@ -28,7 +28,7 @@ export interface MessagePayload {
   id?: string;
   to: string;            // recipient handle (each group member gets their own copy)
   from?: string;         // sender handle (filled by server)
-  kind?: "text" | "image" | "voice";
+  kind?: "text" | "image" | "voice" | "video" | "file";
   ciphertext: string;
   nonce: string;
   keyCipher?: string;    // image/voice: boxed symmetric key
