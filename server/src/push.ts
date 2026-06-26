@@ -53,12 +53,28 @@ export function fetchSubscriptions(db: Db, userId: number): PushSub[] {
 }
 
 // Fire-and-forget a generic notification to every device the user registered.
+// If PUSH_RELAY_URL is set, the encrypted request is built locally (all crypto
+// stays here) and forwarded through a relay with open egress - the host this
+// runs on (RU) cannot reach FCM/Mozilla push services directly. The relay only
+// sees an already-encrypted, VAPID-signed blob; never plaintext or private keys.
 export async function notifyUser(db: Db, userId: number): Promise<void> {
   ensureConfigured(db);
   const payload = JSON.stringify({ title: "Sotto", body: "New message" });
+  const relay = process.env.PUSH_RELAY_URL;
+  const relayKey = process.env.PUSH_RELAY_KEY;
   for (const sub of fetchSubscriptions(db, userId)) {
     try {
-      await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload);
+      if (relay) {
+        const d = webpush.generateRequestDetails({ endpoint: sub.endpoint, keys: sub.keys }, payload);
+        const res = await fetch(relay, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...(relayKey ? { "x-relay-key": relayKey } : {}) },
+          body: JSON.stringify({ endpoint: d.endpoint, method: d.method, headers: d.headers, body: Buffer.from(d.body as Buffer).toString("base64") })
+        });
+        if (res.status === 404 || res.status === 410) deleteSubscription(db, sub.endpoint);
+      } else {
+        await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload);
+      }
     } catch (e: any) {
       // 404/410 mean the subscription is dead - drop it.
       if (e?.statusCode === 404 || e?.statusCode === 410) deleteSubscription(db, sub.endpoint);

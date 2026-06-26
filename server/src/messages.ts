@@ -2,7 +2,7 @@ import type { Db } from "./db.js";
 
 export interface StoredMessage {
   id: string; senderId: number; recipientId: number;
-  kind: "text" | "image" | "voice";
+  kind: "text" | "image" | "voice" | "video" | "file";
   ciphertext: string; nonce: string;
   keyCipher: string | null; keyNonce: string | null; mime: string | null; duration: number | null;
   groupId: string | null; groupName: string | null; replyToId: string | null;
@@ -11,7 +11,7 @@ export interface StoredMessage {
 
 export interface StoreInput {
   id: string; senderId: number; recipientId: number;
-  kind?: "text" | "image" | "voice";
+  kind?: "text" | "image" | "voice" | "video" | "file";
   ciphertext: string; nonce: string;
   keyCipher?: string | null; keyNonce?: string | null; mime?: string | null; duration?: number | null;
   groupId?: string | null; groupName?: string | null; replyToId?: string | null;
