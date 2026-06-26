@@ -34,7 +34,8 @@ async function tick() {
   try {
     const res = await fetch(`${SOTTO_URL}/api/push/pending`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-relay-key": RELAY_KEY }
+      headers: { "content-type": "application/json", "x-relay-key": RELAY_KEY },
+      body: "{}"
     });
     if (!res.ok) return;
     const { subscriptions } = await res.json();
