@@ -8,6 +8,7 @@ import {
   storeMessage, fetchInbox, deleteMessage, purgeExpired,
   storeInvite, fetchInvites, clearInvites
 } from "./messages.js";
+import { notifyUser } from "./push.js";
 import type { WsFrame, MessagePayload } from "../../shared/types.js";
 
 interface Conn { ws: WebSocket; userId: number; username: string; }
@@ -89,6 +90,9 @@ export function attachWs(server: Server, db: Db, secret: string) {
           if (peer) {
             send(peer.ws, { t: "message", ...deliver(frame, conn.username, frame.to, id, createdAt) });
             deleteMessage(db, id); // delivered live, do not keep
+          } else {
+            // recipient offline: nudge their devices via web push (generic, no content)
+            void notifyUser(db, recipientId);
           }
           break;
         }

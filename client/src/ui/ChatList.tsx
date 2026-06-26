@@ -9,6 +9,7 @@ import { groupConvId, isGroupConv, groupIdOf } from "../lib/conversation.js";
 import { loadThemeId } from "../lib/theme.js";
 import { searchConversations, searchMessages, convDisplayName } from "../lib/search.js";
 import { showMessageNotification, chime, requestNotifyPermission, notifyEnabled } from "../lib/notify.js";
+import { registerPush } from "../lib/push.js";
 import { CallManager } from "../lib/call.js";
 import { ChatView } from "./ChatView.js";
 import { VerifyModal } from "./VerifyModal.js";
@@ -76,7 +77,9 @@ export function ChatList() {
   const pcfg = (h: string) => ({ style: store.profiles.get(h)?.style, accent: store.profiles.get(h)?.accent, label: h, photoUrl: store.avatarPhotos.get(h) });
   const mecfg = { style: session.genStyle, accent: session.genAccent, label: session.username, photoUrl: ownPhotoUrl };
 
-  useEffect(() => { if (notifyEnabled()) requestNotifyPermission(); }, []);
+  useEffect(() => {
+    if (notifyEnabled()) requestNotifyPermission().then(ok => { if (ok) registerPush(session.jwt); });
+  }, []);
 
   useEffect(() => {
     const ws = new WsClient(session.jwt);
