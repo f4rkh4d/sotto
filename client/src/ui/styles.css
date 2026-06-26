@@ -702,3 +702,5 @@ body { overscroll-behavior-y: none; }
   background: rgba(201, 162, 75, 0.08); border-top: 1px solid var(--line-soft);
 }
 .bubble-edited { font-family: var(--mono); font-size: 10px; opacity: 0.6; margin-left: 2px; }
+
+.sheet-row.danger { color: var(--danger); }

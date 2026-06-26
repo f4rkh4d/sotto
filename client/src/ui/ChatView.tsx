@@ -12,7 +12,7 @@ import { VoiceBubble } from "./VoiceBubble.js";
 import {
   IconLock, IconLockOpen, IconShield, IconSend, IconTimer, IconCheck, IconChecks,
   IconImage, IconUsers, IconBack, IconReply, IconSmile, IconClose, IconMic, IconTrash,
-  IconPin, IconSearch, IconChevUp, IconChevDown, IconPhone
+  IconPin, IconSearch, IconChevUp, IconChevDown, IconPhone, IconCopy, IconPencil
 } from "./icons.js";
 
 function highlight(text: string, q: string): (string | JSX.Element)[] {
@@ -48,6 +48,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
   const [chatQ, setChatQ] = useState("");
   const [matchIdx, setMatchIdx] = useState(0);
   const [sheetFor, setSheetFor] = useState<ChatMessage | null>(null);
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
   const recRef = useRef<VoiceRecorder | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -91,7 +92,35 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
     store.messages.set(conv.id, list); onChange();
   }
 
+  function beginEdit(m: ChatMessage) {
+    setEditing(m); setText(m.text); setReplyTo(null); setSheetFor(null);
+    requestAnimationFrame(() => taRef.current?.focus());
+  }
+  function deleteMsg(m: ChatMessage) {
+    setSheetFor(null);
+    const list = store.messages.get(conv.id) ?? [];
+    const i = list.findIndex(x => x.id === m.id); if (i >= 0) list.splice(i, 1);
+    store.messages.set(conv.id, list);
+    if (!m.secret) for (const r of recipients) {
+      const id = recipients.length > 1 ? `${m.id}#${r}` : m.id;
+      ws.sendUnsend(r, id, isGroup ? conv.id.slice(2) : undefined);
+    }
+    onChange();
+  }
+
   function sendText() {
+    if (editing) {
+      const body = text.trim();
+      if (!body) { setEditing(null); setText(""); return; }
+      editing.text = body; editing.editedAt = Date.now();
+      for (const r of recipients) {
+        const key = store.partnerKeys.get(r); if (!key) continue;
+        const enc = encryptMessage(body, key, session.privateKey);
+        const id = recipients.length > 1 ? `${editing.id}#${r}` : editing.id;
+        ws.sendEdit(r, id, enc.ciphertext, enc.nonce, isGroup ? conv.id.slice(2) : undefined);
+      }
+      setEditing(null); setText(""); onChange(); return;
+    }
     const body = text.trim(); if (!body) return;
     const effTtl = secret ? (ttl || 30) : ttl;
     const id = crypto.randomUUID();
@@ -307,6 +336,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
                     {m.text && <span className="bubble-text">{chatQ.trim() ? highlight(m.text, chatQ.trim()) : m.text}</span>}
                     <span className="bubble-meta">
                       {m.expiresAt && <span className="countdown"><IconTimer size={12} /> {secondsLeft(m.expiresAt, now)}s</span>}
+                      {m.editedAt && <span className="bubble-edited">edited</span>}
                       <span className="bubble-time">{clockTime(m.createdAt)}</span>
                       {m.mine && m.status && (m.status === "delivered" ? <IconChecks size={14} className="tick done" /> : <IconCheck size={14} className="tick" />)}
                     </span>
@@ -314,7 +344,10 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
                   <div className="msg-tools">
                     <button title="React" onClick={e => { e.stopPropagation(); setReactFor(reactFor === m.id ? null : m.id); }}><IconSmile size={15} /></button>
                     <button title="Reply" onClick={() => { setReplyTo(m); taRef.current?.focus(); }}><IconReply size={15} /></button>
+                    {m.kind === "text" && <button title="Copy" onClick={() => navigator.clipboard?.writeText(m.text)}><IconCopy size={15} /></button>}
                     <button title={pinnedIds.includes(m.id) ? "Unpin" : "Pin"} className={pinnedIds.includes(m.id) ? "on" : ""} onClick={() => togglePin(m)}><IconPin size={15} /></button>
+                    {m.mine && m.kind === "text" && <button title="Edit" onClick={() => beginEdit(m)}><IconPencil size={15} /></button>}
+                    {m.mine && <button title="Delete" onClick={() => deleteMsg(m)}><IconTrash size={15} /></button>}
                   </div>
                   {reactFor === m.id && (
                     <div className="react-bar" onClick={e => e.stopPropagation()}>
@@ -345,7 +378,10 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
                 {QUICK.map(e => <button key={e} onClick={() => { toggleReaction(sheetFor, e); setSheetFor(null); }}>{e}</button>)}
               </div>
               <button className="sheet-row" onClick={() => { setReplyTo(sheetFor); setSheetFor(null); taRef.current?.focus(); }}><IconReply size={18} /> Reply</button>
+              {sheetFor.kind === "text" && <button className="sheet-row" onClick={() => { navigator.clipboard?.writeText(sheetFor.text); setSheetFor(null); }}><IconCopy size={18} /> Copy</button>}
               <button className="sheet-row" onClick={() => { togglePin(sheetFor); setSheetFor(null); }}><IconPin size={18} /> {pinnedIds.includes(sheetFor.id) ? "Unpin" : "Pin"}</button>
+              {sheetFor.mine && sheetFor.kind === "text" && <button className="sheet-row" onClick={() => beginEdit(sheetFor)}><IconPencil size={18} /> Edit</button>}
+              {sheetFor.mine && <button className="sheet-row danger" onClick={() => deleteMsg(sheetFor)}><IconTrash size={18} /> Delete</button>}
               <button className="sheet-row cancel" onClick={() => setSheetFor(null)}>Cancel</button>
             </div>
           </div>
@@ -353,7 +389,17 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
         <div ref={endRef} />
       </div>
 
-      {replyTo && (
+      {editing && (
+        <div className="reply-chip">
+          <IconPencil size={15} />
+          <div className="reply-chip-body">
+            <b>Editing</b>
+            <span>{editing.text}</span>
+          </div>
+          <button className="icon-btn" onClick={() => { setEditing(null); setText(""); }} aria-label="Cancel edit"><IconClose size={16} /></button>
+        </div>
+      )}
+      {replyTo && !editing && (
         <div className="reply-chip">
           <IconReply size={15} />
           <div className="reply-chip-body">
