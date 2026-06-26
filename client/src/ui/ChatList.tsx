@@ -186,7 +186,7 @@ export function ChatList() {
   }, []);
 
   async function openPeer(name: string) {
-    const n = name.trim().replace(/^@/, "");
+    const n = name.trim().replace(/^@/, "").toLowerCase();
     if (!n || n === session.username) return;
     if (!(await ensureKey(n))) { setErr(`No one goes by @${n}.`); return; }
     if (!store.messages.has(n)) store.messages.set(n, []);
