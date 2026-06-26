@@ -5,6 +5,7 @@ export interface ChatMessage {
   id: string; from: string; to: string; text: string;
   kind: "text" | "image" | "voice";
   imageUrl?: string; mime?: string; duration?: number;
+  bytes?: Uint8Array;   // raw decrypted media, kept for persistence (image/voice)
   replyToId?: string;
   mine: boolean; secret: boolean; expiresAt: number | null; createdAt: number;
   status?: "sent" | "delivered";
