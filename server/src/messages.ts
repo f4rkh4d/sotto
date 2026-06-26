@@ -2,7 +2,7 @@ import type { Db } from "./db.js";
 
 export interface StoredMessage {
   id: string; senderId: number; recipientId: number;
-  kind: "text" | "image" | "voice";
+  kind: "text" | "image" | "voice" | "video" | "file";
   ciphertext: string; nonce: string;
   keyCipher: string | null; keyNonce: string | null; mime: string | null; duration: number | null;
   groupId: string | null; groupName: string | null; replyToId: string | null;
@@ -11,7 +11,7 @@ export interface StoredMessage {
 
 export interface StoreInput {
   id: string; senderId: number; recipientId: number;
-  kind?: "text" | "image" | "voice";
+  kind?: "text" | "image" | "voice" | "video" | "file";
   ciphertext: string; nonce: string;
   keyCipher?: string | null; keyNonce?: string | null; mime?: string | null; duration?: number | null;
   groupId?: string | null; groupName?: string | null; replyToId?: string | null;
@@ -67,4 +67,19 @@ export function fetchInvites(db: Db, memberId: number): Array<{ groupId: string;
 
 export function clearInvites(db: Db, memberId: number): void {
   db.prepare("DELETE FROM group_invites WHERE member_id = ?").run(memberId);
+}
+
+// Request-accept signals for a sender who was offline when their request was
+// accepted. Flushed when the sender reconnects so their pending banner clears.
+export function storeAccept(db: Db, fromId: number, toId: number): void {
+  db.prepare("INSERT OR REPLACE INTO pending_accepts (from_id, to_id, created_at) VALUES (?,?,?)")
+    .run(fromId, toId, Date.now());
+}
+// Returns the ids of users who accepted `targetId`'s requests while it was offline.
+export function fetchAccepts(db: Db, targetId: number): number[] {
+  const rows = db.prepare("SELECT from_id FROM pending_accepts WHERE to_id = ?").all(targetId) as any[];
+  return rows.map(r => r.from_id);
+}
+export function clearAccepts(db: Db, targetId: number): void {
+  db.prepare("DELETE FROM pending_accepts WHERE to_id = ?").run(targetId);
 }

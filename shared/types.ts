@@ -28,7 +28,7 @@ export interface MessagePayload {
   id?: string;
   to: string;            // recipient handle (each group member gets their own copy)
   from?: string;         // sender handle (filled by server)
-  kind?: "text" | "image" | "voice";
+  kind?: "text" | "image" | "voice" | "video" | "file";
   ciphertext: string;
   nonce: string;
   keyCipher?: string;    // image/voice: boxed symmetric key
@@ -64,6 +64,7 @@ export type WsFrame =
   | { t: "profile-request"; to: string; from?: string }
   | { t: "pin"; to: string; from?: string; msgId: string; unpin?: boolean; groupId?: string }
   | { t: "request-accept"; to: string; from?: string }
+  | { t: "read"; to: string; from?: string; msgId: string; groupId?: string }
   | { t: "edit"; to: string; from?: string; msgId: string; ciphertext: string; nonce: string; groupId?: string }
   | { t: "unsend"; to: string; from?: string; msgId: string; groupId?: string }
   | { t: "call-offer"; to: string; from?: string; sdp: string }

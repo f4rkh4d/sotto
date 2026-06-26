@@ -64,6 +64,15 @@ export const IconReply = ({ size = 18, className }: P) => (
 export const IconPencil = ({ size = 18, className }: P) => (
   <svg {...base(size, className)}><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
 );
+export const IconPaperclip = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3l7.8-7.8" /></svg>
+);
+export const IconFile = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M14 3v5h5" /><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /></svg>
+);
+export const IconDownload = ({ size = 18, className }: P) => (
+  <svg {...base(size, className)}><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" /></svg>
+);
 export const IconSmile = ({ size = 18, className }: P) => (
   <svg {...base(size, className)}><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" /></svg>
 );

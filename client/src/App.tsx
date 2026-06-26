@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { StoreContext, type StoreState, type ChatMessage } from "./store.js";
 import { type Session, saveProfile } from "./api.js";
 import { ready } from "./crypto.js";
@@ -8,7 +8,8 @@ import { bytesToObjectUrl } from "./lib/image.js";
 import type { Group } from "./store.js";
 import { Login } from "./ui/Login.js";
 import { Register } from "./ui/Register.js";
-import { ChatList } from "./ui/ChatList.js";
+// The chat UI (and everything it pulls in) loads only after auth.
+const ChatList = lazy(() => import("./ui/ChatList.js").then(m => ({ default: m.ChatList })));
 
 function freshCollections() {
   return {
@@ -103,7 +104,7 @@ export function App() {
         ? (authView === "register"
             ? <Register onAuthed={setAndPersist} onSwitch={() => setAuthView("login")} />
             : <Login onAuthed={setAndPersist} onSwitch={() => setAuthView("register")} />)
-        : <ChatList />}
+        : <Suspense fallback={<div className="boot"><div className="mark">sotto</div></div>}><ChatList /></Suspense>}
     </StoreContext.Provider>
   );
 }

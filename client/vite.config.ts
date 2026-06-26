@@ -13,6 +13,18 @@ const sodiumCjs = require.resolve("libsodium-wrappers-sumo");
 export default defineConfig({
   plugins: [react()],
   resolve: { alias: { "libsodium-wrappers-sumo": sodiumCjs } },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          // Split heavy vendors so they cache independently of app code and
+          // load in parallel with the main chunk.
+          react: ["react", "react-dom"],
+          crypto: ["libsodium-wrappers-sumo"]
+        }
+      }
+    }
+  },
   server: {
     proxy: {
       "/api": "http://localhost:3300",

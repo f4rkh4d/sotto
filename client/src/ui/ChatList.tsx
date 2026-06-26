@@ -3,6 +3,7 @@ import { useStore, lastActivity, type Conv, type Group } from "../store.js";
 import { WsClient, fetchPublicKey } from "../api.js";
 import { decryptMessage, unwrapKey, unsealBlob, sealBlob, wrapKeyFor } from "../crypto.js";
 import { bytesToObjectUrl } from "../lib/image.js";
+import { unpackNamed } from "../lib/file.js";
 import { getOwnPhoto } from "../lib/ownphoto.js";
 import { relativeTime } from "../lib/time.js";
 import { groupConvId, isGroupConv, groupIdOf } from "../lib/conversation.js";
@@ -124,6 +125,16 @@ export function ChatList() {
       if (f.t === "request-accept" && f.from) {
         store.pendingOut.delete(f.from); store.accepted.add(f.from); bump();
       }
+      if (f.t === "read" && f.from) {
+        const cid = f.groupId ? groupConvId(f.groupId) : f.from;
+        const list = store.messages.get(cid);
+        const target = list?.find(x => x.id === f.msgId || f.msgId.startsWith(x.id + "#"));
+        if (list && target) {
+          // mark every message I sent up to the one they read as "read"
+          for (const m of list) if (m.mine && m.status && m.createdAt <= target.createdAt) m.status = "read";
+          bump();
+        }
+      }
       if (f.t === "edit" && f.from) {
         const cid = f.groupId ? groupConvId(f.groupId) : f.from;
         const list = store.messages.get(cid);
@@ -178,12 +189,13 @@ export function ChatList() {
         }
         store.typing.get(cid)?.delete(from);
 
-        let kind: "text" | "image" | "voice" = "text"; let text = ""; let imageUrl: string | undefined; let mime: string | undefined;
-        let mediaBytes: Uint8Array | undefined;
+        let kind: "text" | "image" | "voice" | "video" | "file" = "text"; let text = ""; let imageUrl: string | undefined; let mime: string | undefined;
+        let mediaBytes: Uint8Array | undefined; let fileName: string | undefined; let fileSize: number | undefined;
         try {
-          if ((f.kind === "image" || f.kind === "voice") && f.keyCipher && f.keyNonce && f.mime) {
+          if ((f.kind === "image" || f.kind === "voice" || f.kind === "video" || f.kind === "file") && f.keyCipher && f.keyNonce && f.mime) {
             const key = unwrapKey(f.keyCipher, f.keyNonce, senderKey, session.privateKey);
-            const bytes = unsealBlob(f.ciphertext, f.nonce, key);
+            let bytes = unsealBlob(f.ciphertext, f.nonce, key);
+            if (f.kind === "file") { const u = unpackNamed(bytes); fileName = u.name; bytes = u.bytes; fileSize = bytes.length; }
             kind = f.kind; mime = f.mime; imageUrl = bytesToObjectUrl(bytes, mime); mediaBytes = bytes;
           } else {
             text = decryptMessage(f.ciphertext, f.nonce, senderKey, session.privateKey);
@@ -192,7 +204,7 @@ export function ChatList() {
 
         const list = store.messages.get(cid) ?? [];
         list.push({
-          id: (f as any).id ?? crypto.randomUUID(), from, to: cid, text, kind, imageUrl, mime, bytes: mediaBytes,
+          id: (f as any).id ?? crypto.randomUUID(), from, to: cid, text, kind, imageUrl, mime, bytes: mediaBytes, fileName, fileSize,
           duration: (f as any).duration, replyToId: (f as any).replyToId,
           mine: false, secret: f.t === "secret",
           expiresAt: f.ttl > 0 ? Date.now() + f.ttl * 1000 : null, createdAt: Date.now()
@@ -204,7 +216,8 @@ export function ChatList() {
         if (f.groupId) store.accepted.add(cid);
         if (activeRef.current !== cid) store.unread.set(cid, (store.unread.get(cid) ?? 0) + 1);
         if (document.hidden) {
-          const preview = kind === "image" ? "Photo" : kind === "voice" ? "Voice message" : text;
+          const preview = kind === "image" ? "Photo" : kind === "voice" ? "Voice message"
+            : kind === "video" ? "Video" : kind === "file" ? (fileName ?? "File") : text;
           showMessageNotification(from, preview); chime();
         }
         bump();
@@ -274,7 +287,8 @@ export function ChatList() {
   function lastPreview(cid: string): string {
     const list = store.messages.get(cid)!; const last = list[list.length - 1];
     if (!last) return "No messages yet";
-    const body = last.kind === "image" ? "Photo" : last.kind === "voice" ? "Voice message" : last.text;
+    const body = last.kind === "image" ? "Photo" : last.kind === "voice" ? "Voice message"
+      : last.kind === "video" ? "Video" : last.kind === "file" ? (last.fileName ?? "File") : last.text;
     const grp = isGroupConv(cid);
     return (last.mine ? "You: " : grp ? `${last.from}: ` : "") + body;
   }
