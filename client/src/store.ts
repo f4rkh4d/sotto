@@ -5,6 +5,7 @@ export interface ChatMessage {
   id: string; from: string; to: string; text: string;
   kind: "text" | "image" | "voice";
   imageUrl?: string; mime?: string; duration?: number;
+  bytes?: Uint8Array;   // raw decrypted media, kept for persistence (image/voice)
   replyToId?: string;
   mine: boolean; secret: boolean; expiresAt: number | null; createdAt: number;
   status?: "sent" | "delivered";
@@ -30,6 +31,7 @@ export interface StoreState {
   unread: Map<string, number>;          // convId -> unread count
   online: Set<string>;                  // usernames currently online
   typing: Map<string, Set<string>>;     // convId -> set of peers typing
+  requestPersist: () => void;           // schedule a debounced save of current collections
 }
 export const StoreContext = createContext<StoreState | null>(null);
 export function useStore(): StoreState {

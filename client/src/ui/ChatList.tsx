@@ -42,7 +42,7 @@ export function ChatList() {
   const activeRef = useRef<string | null>(null);
   activeRef.current = active;
 
-  function bump() { force(n => n + 1); }
+  function bump() { store.requestPersist(); force(n => n + 1); }
 
   async function ensureKey(handle: string): Promise<string | null> {
     if (store.partnerKeys.has(handle)) return store.partnerKeys.get(handle)!;
@@ -154,11 +154,12 @@ export function ChatList() {
         store.typing.get(cid)?.delete(from);
 
         let kind: "text" | "image" | "voice" = "text"; let text = ""; let imageUrl: string | undefined; let mime: string | undefined;
+        let mediaBytes: Uint8Array | undefined;
         try {
           if ((f.kind === "image" || f.kind === "voice") && f.keyCipher && f.keyNonce && f.mime) {
             const key = unwrapKey(f.keyCipher, f.keyNonce, senderKey, session.privateKey);
             const bytes = unsealBlob(f.ciphertext, f.nonce, key);
-            kind = f.kind; mime = f.mime; imageUrl = bytesToObjectUrl(bytes, mime);
+            kind = f.kind; mime = f.mime; imageUrl = bytesToObjectUrl(bytes, mime); mediaBytes = bytes;
           } else {
             text = decryptMessage(f.ciphertext, f.nonce, senderKey, session.privateKey);
           }
@@ -166,7 +167,7 @@ export function ChatList() {
 
         const list = store.messages.get(cid) ?? [];
         list.push({
-          id: (f as any).id ?? crypto.randomUUID(), from, to: cid, text, kind, imageUrl, mime,
+          id: (f as any).id ?? crypto.randomUUID(), from, to: cid, text, kind, imageUrl, mime, bytes: mediaBytes,
           duration: (f as any).duration, replyToId: (f as any).replyToId,
           mine: false, secret: f.t === "secret",
           expiresAt: f.ttl > 0 ? Date.now() + f.ttl * 1000 : null, createdAt: Date.now()

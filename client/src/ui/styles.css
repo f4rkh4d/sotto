@@ -453,7 +453,17 @@ body { overscroll-behavior-y: none; }
   .shell { grid-template-columns: 1fr; }
   .shell .main { display: none; }
   .shell.show-chat .sidebar { display: none; }
-  .shell.show-chat .main { display: flex; }
+  .shell.show-chat .main { display: flex; animation: slide-in 0.26s var(--ease); }
+
+  /* Comfortable touch targets across controls. */
+  .icon-btn, .ghost-btn, .compose-icon, .send-btn, .newchat-trigger { min-width: 44px; min-height: 44px; }
+  .peer-row { min-height: 64px; }
+  /* 16px input prevents iOS auto-zoom on focus. */
+  .composer .compose-input, .composer > input, .newchat input, .search-row input { font-size: 16px; }
+  /* Readability: keep secondary text off the floor. */
+  .peer-last { font-size: 13.5px; }
+  .bubble-text { font-size: 15px; }
+  .chat-status { font-size: 12.5px; }
 
   .back-btn {
     display: grid; place-items: center; width: 34px; height: 34px; margin-left: -4px;
@@ -494,7 +504,8 @@ body { overscroll-behavior-y: none; }
 .bubble-wrap:hover .msg-tools { opacity: 1; pointer-events: auto; }
 .msg-tools button { width: 26px; height: 26px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); border-radius: 7px; }
 .msg-tools button:hover { background: var(--raised); color: var(--fg); }
-@media (hover: none) { .msg-tools { opacity: 0.6; pointer-events: auto; } }
+/* Touch devices use the long-press action sheet instead of hover tools. */
+@media (hover: none) { .msg-tools { display: none; } }
 
 .react-bar {
   position: absolute; top: -46px; z-index: 5; display: flex; gap: 1px; padding: 4px 6px;
@@ -636,3 +647,35 @@ body { overscroll-behavior-y: none; }
 .call-btn.decline { background: var(--danger); }
 .call-btn.mute { background: var(--raised); color: var(--fg); border: 1px solid var(--line); }
 .call-btn.mute.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+
+/* ============================================================ MOBILE ACTION SHEET */
+@keyframes slide-in { from { transform: translateX(8%); opacity: 0.4; } to { transform: translateX(0); opacity: 1; } }
+
+.sheet-backdrop {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 60;
+  display: flex; align-items: flex-end; animation: fade-in 0.16s var(--ease);
+}
+.action-sheet {
+  width: 100%; background: var(--panel);
+  border-top-left-radius: 20px; border-top-right-radius: 20px;
+  padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.4); animation: sheet-up 0.22s var(--ease);
+}
+.sheet-reactions {
+  display: flex; justify-content: space-around; padding: 12px 4px 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.sheet-reactions button {
+  font-size: 27px; line-height: 1; background: none; border: 0; padding: 6px;
+  cursor: pointer; transition: transform 0.12s var(--ease);
+}
+.sheet-reactions button:active { transform: scale(1.25); }
+.sheet-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  background: none; border: 0; color: var(--fg); font-size: 16px;
+  padding: 15px 12px; text-align: left; cursor: pointer; border-radius: 12px;
+}
+.sheet-row:active { background: var(--raised); }
+.sheet-row.cancel { justify-content: center; color: var(--muted); font-weight: 600; margin-top: 4px; }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }

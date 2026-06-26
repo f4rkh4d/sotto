@@ -3,6 +3,8 @@ import { StoreContext, type StoreState, type ChatMessage } from "./store.js";
 import { type Session, saveProfile } from "./api.js";
 import { ready } from "./crypto.js";
 import { loadSession, saveSession, clearSession } from "./lib/session.js";
+import { loadSnapshot, decodeSnapshot, rehydrateMedia, createDebouncedSaver, clearSnapshot, type PersistInput } from "./lib/persist.js";
+import { bytesToObjectUrl } from "./lib/image.js";
 import type { Group } from "./store.js";
 import { Login } from "./ui/Login.js";
 import { Register } from "./ui/Register.js";
@@ -30,15 +32,50 @@ export function App() {
 
   // Collections survive auth-view re-renders; they reset when identity changes.
   const collections = useRef(freshCollections());
+  const saver = useRef<((input: PersistInput) => void) | null>(null);
+
+  function persistInput(): PersistInput {
+    const c = collections.current;
+    return {
+      messages: c.messages, groups: c.groups, partnerKeys: c.partnerKeys,
+      profiles: c.profiles, pinned: c.pinned, reactions: c.reactions, unread: c.unread
+    };
+  }
+  function requestPersist() {
+    if (session && saver.current) saver.current(persistInput());
+  }
 
   useEffect(() => {
     // libsodium must be ready before a restored private key can be used.
-    ready.then(() => { setSession(loadSession()); setBooting(false); });
+    ready.then(async () => {
+      const s = loadSession();
+      if (s) {
+        saver.current = createDebouncedSaver(s.username, 400);
+        const snap = await loadSnapshot(s.username);
+        if (snap) {
+          const decoded = decodeSnapshot(snap, Date.now());
+          rehydrateMedia(decoded, bytesToObjectUrl);
+          const c = collections.current;
+          c.messages = decoded.messages; c.groups = decoded.groups;
+          c.partnerKeys = decoded.partnerKeys; c.profiles = decoded.profiles;
+          c.pinned = decoded.pinned; c.reactions = decoded.reactions; c.unread = decoded.unread;
+        }
+      }
+      setSession(s); setBooting(false);
+    });
   }, []);
 
   function setAndPersist(s: Session | null) {
-    if (s) saveSession(s); else clearSession();
-    if (!s) collections.current = freshCollections();
+    if (s) {
+      saveSession(s);
+      if (!saver.current) saver.current = createDebouncedSaver(s.username, 400);
+    } else {
+      clearSession();
+      const prev = session?.username;
+      collections.current = freshCollections();
+      saver.current = null;
+      if (prev) void clearSnapshot(prev);
+    }
     setSession(s);
   }
 
@@ -49,7 +86,7 @@ export function App() {
   }
 
   const state: StoreState = useMemo(() => ({
-    session, logout: () => setAndPersist(null), updateProfile, ...collections.current
+    session, logout: () => setAndPersist(null), updateProfile, requestPersist, ...collections.current
   }), [session]);
 
   if (booting) return <div className="boot"><div className="mark">sotto</div></div>;

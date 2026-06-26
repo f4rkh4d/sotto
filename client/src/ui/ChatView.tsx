@@ -5,6 +5,8 @@ import { fileToEncodedImage, bytesToObjectUrl } from "../lib/image.js";
 import { clockTime, secondsLeft, dayLabel } from "../lib/time.js";
 import { VoiceRecorder, formatDuration } from "../lib/voice.js";
 import type { WsClient } from "../api.js";
+import { isTouchDevice } from "../lib/longpress.js";
+import { useViewportInset } from "../lib/viewport.js";
 import { Avatar } from "./Avatar.js";
 import { VoiceBubble } from "./VoiceBubble.js";
 import {
@@ -44,12 +46,16 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
   const [searchOpen, setSearchOpen] = useState(false);
   const [chatQ, setChatQ] = useState("");
   const [matchIdx, setMatchIdx] = useState(0);
+  const [sheetFor, setSheetFor] = useState<ChatMessage | null>(null);
   const recRef = useRef<VoiceRecorder | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const lastTyped = useRef(0);
+  const lpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [, tick] = useState(0);
+  const touch = isTouchDevice();
+  const kbInset = useViewportInset();
 
   useEffect(() => { const t = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(t); }, []);
 
@@ -69,6 +75,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
   const pinnedMsgs = pinnedIds.map(id => byId.get(id)).filter(Boolean) as ChatMessage[];
   const matches = chatQ.trim() ? all.filter(m => m.kind === "text" && m.text.toLowerCase().includes(chatQ.trim().toLowerCase())) : [];
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [all.length, typingSet.size]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "auto" }); }, [kbInset]);
   useEffect(() => { if (matches.length) { const i = Math.min(matchIdx, matches.length - 1); scrollToMsg(matches[i].id); } /* eslint-disable-next-line */ }, [chatQ, matchIdx]);
   useEffect(() => { if (reactFor) { const h = () => setReactFor(null); window.addEventListener("click", h); return () => window.removeEventListener("click", h); } }, [reactFor]);
 
@@ -118,7 +125,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
       };
       if (secret) ws.sendSecret(payload); else ws.send(payload);
     }
-    pushLocal({ id, text: "", kind: "image", imageUrl: bytesToObjectUrl(img.bytes, img.mime), mime: img.mime, secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
+    pushLocal({ id, text: "", kind: "image", imageUrl: bytesToObjectUrl(img.bytes, img.mime), bytes: img.bytes, mime: img.mime, secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
   }
 
   async function startRec() {
@@ -146,7 +153,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
       };
       if (secret) ws.sendSecret(payload); else ws.send(payload);
     }
-    pushLocal({ id, text: "", kind: "voice", imageUrl: bytesToObjectUrl(v.bytes, v.mime), mime: v.mime, duration: Math.round(v.duration), secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
+    pushLocal({ id, text: "", kind: "voice", imageUrl: bytesToObjectUrl(v.bytes, v.mime), bytes: v.bytes, mime: v.mime, duration: Math.round(v.duration), secret, expiresAt: effTtl > 0 ? now + effTtl * 1000 : null, createdAt: now, status: secret ? undefined : "sent" });
   }
 
   function toggleReaction(msg: ChatMessage, emoji: string) {
@@ -189,11 +196,21 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
     return { who: m.mine ? "You" : "@" + m.from, body: m.kind === "image" ? "Photo" : m.kind === "voice" ? "Voice message" : m.text };
   }
 
+  function longPress(m: ChatMessage) {
+    if (!touch) return {};
+    const clear = () => { if (lpTimer.current) { clearTimeout(lpTimer.current); lpTimer.current = null; } };
+    return {
+      onTouchStart: () => { clear(); lpTimer.current = setTimeout(() => setSheetFor(m), 450); },
+      onTouchEnd: clear,
+      onTouchMove: clear
+    };
+  }
+
   function onPickFile(e: React.ChangeEvent<HTMLInputElement>) { const f = e.target.files?.[0]; if (f) sendImage(f); e.target.value = ""; }
   const typingNames = [...typingSet];
 
   return (
-    <div className={`chat ${secret ? "secret-mode" : ""}`}>
+    <div className={`chat ${secret ? "secret-mode" : ""}`} style={{ paddingBottom: kbInset || undefined }}>
       <header className="chat-head">
         <div className="chat-who">
           <button className="back-btn" onClick={onBack} aria-label="Back"><IconBack size={20} /></button>
@@ -280,7 +297,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
                 {isGroup && !m.mine && (
                   <span className="row-ava">{(!grouped || newDay) ? <Avatar seed={store.partnerKeys.get(m.from) ?? m.from} style={spp?.style} accent={spp?.accent} label={m.from} photoUrl={store.avatarPhotos.get(m.from)} size={28} /> : null}</span>
                 )}
-                <div className="bubble-wrap">
+                <div className="bubble-wrap" {...longPress(m)}>
                   <div className={`bubble ${m.secret ? "secret" : ""} ${m.kind === "image" ? "has-image" : ""} ${m.kind === "voice" ? "has-voice" : ""}`}>
                     {showSender && <span className="bubble-sender">@{m.from}</span>}
                     {quote && <span className="quote"><b>{quote.who}</b>{quote.body}</span>}
@@ -319,6 +336,18 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
         })}
         {typingNames.length > 0 && (
           <div className="row theirs"><div className="bubble typing-bubble"><span /><span /><span /></div></div>
+        )}
+        {sheetFor && (
+          <div className="sheet-backdrop" onClick={() => setSheetFor(null)}>
+            <div className="action-sheet" onClick={e => e.stopPropagation()}>
+              <div className="sheet-reactions">
+                {QUICK.map(e => <button key={e} onClick={() => { toggleReaction(sheetFor, e); setSheetFor(null); }}>{e}</button>)}
+              </div>
+              <button className="sheet-row" onClick={() => { setReplyTo(sheetFor); setSheetFor(null); taRef.current?.focus(); }}><IconReply size={18} /> Reply</button>
+              <button className="sheet-row" onClick={() => { togglePin(sheetFor); setSheetFor(null); }}><IconPin size={18} /> {pinnedIds.includes(sheetFor.id) ? "Unpin" : "Pin"}</button>
+              <button className="sheet-row cancel" onClick={() => setSheetFor(null)}>Cancel</button>
+            </div>
+          </div>
         )}
         <div ref={endRef} />
       </div>
