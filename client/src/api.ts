@@ -30,7 +30,21 @@ export async function register(username: string, password: string): Promise<Sess
 export async function login(username: string, password: string): Promise<Session> {
   await ready;
   const handle = normHandle(username);
-  const { authKey, wrapKey } = await deriveKeys(password, handle);
+  // Primary: keys derived from the normalized handle (all accounts since the
+  // case-insensitive change). Fallback: accounts registered before that change
+  // derived their keys from the username exactly as typed - retry with the raw
+  // form so legacy mixed-case accounts still log in.
+  try {
+    return await attemptLogin(handle, password, handle);
+  } catch (e) {
+    const raw = username.trim();
+    if (raw !== handle) return await attemptLogin(handle, password, raw);
+    throw e;
+  }
+}
+
+async function attemptLogin(handle: string, password: string, salt: string): Promise<Session> {
+  const { authKey, wrapKey } = await deriveKeys(password, salt);
   const res = await fetch("/api/login", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ username: handle, authKey })

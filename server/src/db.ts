@@ -80,4 +80,15 @@ function migrate(db: Db): void {
   const addUser = (name: string, decl: string) => { if (!ucols.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${decl}`); };
   addUser("gen_style", "TEXT");
   addUser("gen_accent", "INTEGER");
+
+  // Usernames are case-insensitive now. Lowercase any legacy mixed-case rows so
+  // contact lookup (which queries lowercased) finds them. Skip a row if its
+  // lowercased form would collide with an existing account.
+  const mixed = db.prepare("SELECT id, username FROM users WHERE username != lower(username)").all() as { id: number; username: string }[];
+  const exists = db.prepare("SELECT 1 FROM users WHERE username = ? AND id != ?");
+  const relabel = db.prepare("UPDATE users SET username = ? WHERE id = ?");
+  for (const u of mixed) {
+    const low = u.username.toLowerCase();
+    if (!exists.get(low, u.id)) relabel.run(low, u.id);
+  }
 }
