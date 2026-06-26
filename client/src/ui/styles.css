@@ -679,3 +679,26 @@ body { overscroll-behavior-y: none; }
 .sheet-row.cancel { justify-content: center; color: var(--muted); font-weight: 600; margin-top: 4px; }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ============================================================ MESSAGE REQUESTS / EDIT */
+.requests { padding: 4px 8px 0; }
+.request-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.req-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
+.req-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.icon-btn.sm { width: 30px; height: 30px; }
+.rot45 { transform: rotate(45deg); }
+
+.request-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px clamp(16px, 4vw, 40px) calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line-soft); background: var(--panel);
+}
+.request-bar-text { color: var(--muted); font-size: 13.5px; }
+.request-bar-actions { display: flex; align-items: center; gap: 8px; }
+
+.pending-banner {
+  display: flex; align-items: center; gap: 7px; justify-content: center;
+  padding: 8px 14px; font-size: 12.5px; color: var(--secret);
+  background: rgba(201, 162, 75, 0.08); border-top: 1px solid var(--line-soft);
+}
+.bubble-edited { font-family: var(--mono); font-size: 10px; opacity: 0.6; margin-left: 2px; }

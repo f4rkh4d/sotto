@@ -140,6 +140,28 @@ export function attachWs(server: Server, db: Db, secret: string) {
           if (peer) send(peer.ws, { t: "pin", to: frame.to, from: conn.username, msgId: frame.msgId, unpin: frame.unpin, groupId: frame.groupId });
           break;
         }
+        case "request-accept": {
+          const recipientId = getUserId(db, frame.to);
+          const peer = recipientId ? online.get(recipientId) : null;
+          if (peer) send(peer.ws, { t: "request-accept", to: frame.to, from: conn.username });
+          break;
+        }
+        case "edit": {
+          const recipientId = getUserId(db, frame.to);
+          const peer = recipientId ? online.get(recipientId) : null;
+          if (peer) send(peer.ws, { t: "edit", to: frame.to, from: conn.username, msgId: frame.msgId, ciphertext: frame.ciphertext, nonce: frame.nonce, groupId: frame.groupId });
+          break;
+        }
+        case "unsend": {
+          const recipientId = getUserId(db, frame.to);
+          if (recipientId) {
+            // remove from the offline inbox too, so an unsent message never lands
+            deleteMessage(db, frame.msgId);
+            const peer = online.get(recipientId);
+            if (peer) send(peer.ws, { t: "unsend", to: frame.to, from: conn.username, msgId: frame.msgId, groupId: frame.groupId });
+          }
+          break;
+        }
         case "call-offer": case "call-answer": case "call-ice": case "call-end": {
           const recipientId = getUserId(db, frame.to);
           const peer = recipientId ? online.get(recipientId) : null;

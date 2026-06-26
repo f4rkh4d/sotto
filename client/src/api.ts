@@ -104,5 +104,8 @@ export class WsClient {
   sendProfilePhoto(p: Omit<Extract<WsFrame, { t: "profile-photo" }>, "t">) { this.raw({ t: "profile-photo", ...p }); }
   sendProfileRequest(to: string) { this.raw({ t: "profile-request", to }); }
   sendPin(to: string, msgId: string, unpin: boolean, groupId?: string) { this.raw({ t: "pin", to, msgId, unpin, groupId }); }
+  sendRequestAccept(to: string) { this.raw({ t: "request-accept", to }); }
+  sendEdit(to: string, msgId: string, ciphertext: string, nonce: string, groupId?: string) { this.raw({ t: "edit", to, msgId, ciphertext, nonce, groupId }); }
+  sendUnsend(to: string, msgId: string, groupId?: string) { this.raw({ t: "unsend", to, msgId, groupId }); }
   sendCallSignal(s: Extract<WsFrame, { t: "call-offer" | "call-answer" | "call-ice" | "call-end" }>) { this.raw(s); }
 }

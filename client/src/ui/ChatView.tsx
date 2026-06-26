@@ -34,8 +34,9 @@ const TTLS = [{ label: "Off", v: 0 }, { label: "10s", v: 10 }, { label: "1m", v:
 const QUICK = ["❤️", "👍", "😂", "🔥", "😮", "😢", "🙏", "🎉"];
 const PICKER = ["😀","😂","🥹","😍","😎","🤔","😴","😭","😡","👍","👎","🙏","👏","🙌","🔥","✨","❤️","🧡","💜","💙","💚","🤍","🎉","🎁","✅","❌","⚡","💡","📎","📷","🎧","🍕","☕","🌙","⭐","💯","👀","🤝","🫶","🤯"];
 
-export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
-  { conv: Conv; ws: WsClient; onChange: () => void; onVerify: () => void; onBack: () => void; onCall: (peer: string) => void }) {
+export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isRequest, pendingAccept, onAccept, onDecline }:
+  { conv: Conv; ws: WsClient; onChange: () => void; onVerify: () => void; onBack: () => void; onCall: (peer: string) => void;
+    isRequest: boolean; pendingAccept: boolean; onAccept: () => void; onDecline: () => void }) {
   const store = useStore(); const session = store.session!;
   const [text, setText] = useState(""); const [ttl, setTtl] = useState(0); const [secret, setSecret] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -363,6 +364,18 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
         </div>
       )}
 
+      {pendingAccept && !isRequest && (
+        <div className="pending-banner"><IconTimer size={14} /> Request sent. Waiting for {title} to accept it.</div>
+      )}
+      {isRequest ? (
+        <footer className="request-bar">
+          <span className="request-bar-text">{title} wants to message you.</span>
+          <div className="request-bar-actions">
+            <button className="ghost-btn" onClick={onDecline}><IconTrash size={16} /> Delete</button>
+            <button className="primary sm" onClick={onAccept}>Accept</button>
+          </div>
+        </footer>
+      ) : (
       <footer className="composer">
         {recording ? (
           <div className="recording">
@@ -401,6 +414,7 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall }:
           </>
         )}
       </footer>
+      )}
     </div>
   );
 }

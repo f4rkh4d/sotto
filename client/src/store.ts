@@ -9,6 +9,7 @@ export interface ChatMessage {
   replyToId?: string;
   mine: boolean; secret: boolean; expiresAt: number | null; createdAt: number;
   status?: "sent" | "delivered";
+  editedAt?: number;    // set when the message text was edited
 }
 export interface Reaction { emoji: string; from: string; }
 export interface Group { id: string; name: string; members: string[]; }
@@ -31,6 +32,8 @@ export interface StoreState {
   unread: Map<string, number>;          // convId -> unread count
   online: Set<string>;                  // usernames currently online
   typing: Map<string, Set<string>>;     // convId -> set of peers typing
+  accepted: Set<string>;                // convIds accepted as real conversations (not requests)
+  pendingOut: Set<string>;              // convIds I started, awaiting the peer to accept
   requestPersist: () => void;           // schedule a debounced save of current collections
 }
 export const StoreContext = createContext<StoreState | null>(null);

@@ -99,6 +99,7 @@ export function ChatList() {
       if (f.t === "group-invite") {
         store.groups.set(f.groupId, { id: f.groupId, name: f.name, members: f.members });
         const cid = groupConvId(f.groupId);
+        store.accepted.add(cid);
         if (!store.messages.has(cid)) store.messages.set(cid, []);
         for (const m of f.members) if (m !== session.username) ensureKey(m);
         bump();
@@ -114,6 +115,26 @@ export function ChatList() {
             const bytes = unsealBlob(f.ciphertext, f.nonce, key);
             store.avatarPhotos.set(f.from, bytesToObjectUrl(bytes, f.mime)); bump();
           } catch { /* ignore bad photo */ }
+        }
+      }
+      if (f.t === "request-accept" && f.from) {
+        store.pendingOut.delete(f.from); store.accepted.add(f.from); bump();
+      }
+      if (f.t === "edit" && f.from) {
+        const cid = f.groupId ? groupConvId(f.groupId) : f.from;
+        const list = store.messages.get(cid);
+        const m = list?.find(x => x.id === f.msgId || f.msgId.startsWith(x.id + "#"));
+        if (m && m.kind === "text") {
+          try { m.text = decryptMessage(f.ciphertext, f.nonce, store.partnerKeys.get(f.from)!, session.privateKey); m.editedAt = Date.now(); bump(); }
+          catch { /* ignore bad edit */ }
+        }
+      }
+      if (f.t === "unsend" && f.from) {
+        const cid = f.groupId ? groupConvId(f.groupId) : f.from;
+        const list = store.messages.get(cid);
+        if (list) {
+          const i = list.findIndex(x => x.id === f.msgId || f.msgId.startsWith(x.id + "#"));
+          if (i >= 0) { list.splice(i, 1); store.messages.set(cid, list); bump(); }
         }
       }
       if (f.t === "pin") {
@@ -173,6 +194,10 @@ export function ChatList() {
           expiresAt: f.ttl > 0 ? Date.now() + f.ttl * 1000 : null, createdAt: Date.now()
         });
         store.messages.set(cid, list);
+        // A reply on a chat I started means they accepted my request.
+        if (store.pendingOut.has(cid)) { store.pendingOut.delete(cid); store.accepted.add(cid); }
+        // Group threads are always accepted; only unknown DMs become requests.
+        if (f.groupId) store.accepted.add(cid);
         if (activeRef.current !== cid) store.unread.set(cid, (store.unread.get(cid) ?? 0) + 1);
         if (document.hidden) {
           const preview = kind === "image" ? "Photo" : kind === "voice" ? "Voice message" : text;
@@ -190,6 +215,8 @@ export function ChatList() {
     if (!n || n === session.username) return;
     if (!(await ensureKey(n))) { setErr(`No one goes by @${n}.`); return; }
     if (!store.messages.has(n)) store.messages.set(n, []);
+    // I started this chat: it's mine to see, but pending until they accept.
+    if (!store.accepted.has(n)) { store.accepted.add(n); store.pendingOut.add(n); }
     store.unread.delete(n);
     setActive(n); setPeer(""); setAdding(false); setErr(null);
   }
@@ -200,6 +227,7 @@ export function ChatList() {
     const group: Group = { id: gid, name, members: all };
     store.groups.set(gid, group);
     const cid = groupConvId(gid);
+    store.accepted.add(cid);
     store.messages.set(cid, []);
     for (const m of all) if (m !== session.username) wsRef.current?.sendInvite(m, gid, name, all);
     setGroupOpen(false); setActive(cid); bump();
@@ -207,9 +235,24 @@ export function ChatList() {
 
   function select(cid: string) { store.unread.delete(cid); setActive(cid); bump(); }
 
-  const convs = [...store.messages.keys()].sort(
+  function acceptRequest(cid: string) {
+    store.accepted.add(cid); store.pendingOut.delete(cid);
+    if (!isGroupConv(cid)) wsRef.current?.sendRequestAccept(cid);
+    bump();
+  }
+  function declineRequest(cid: string) {
+    store.messages.delete(cid); store.unread.delete(cid);
+    store.accepted.delete(cid); store.pendingOut.delete(cid); store.pinned.delete(cid);
+    if (activeRef.current === cid) setActive(null);
+    bump();
+  }
+
+  const allConvs = [...store.messages.keys()].sort(
     (a, b) => lastActivity(store.messages.get(b)!) - lastActivity(store.messages.get(a)!)
   );
+  // Incoming DMs from people I have not accepted are message requests.
+  const requestConvs = allConvs.filter(cid => !isGroupConv(cid) && !store.accepted.has(cid));
+  const convs = allConvs.filter(cid => store.accepted.has(cid));
   const now = Date.now();
   const totalUnread = [...store.unread.values()].reduce((a, b) => a + b, 0);
   useEffect(() => { document.title = totalUnread > 0 ? `(${totalUnread}) Sotto` : "Sotto - speak in confidence"; }, [totalUnread]);
@@ -306,8 +349,29 @@ export function ChatList() {
           </div>
         )}
 
+        {!q && requestConvs.length > 0 && (
+          <div className="requests">
+            <div className="search-head">Requests · {requestConvs.length}</div>
+            {requestConvs.map(cid => (
+              <div key={cid} className="peer-row request-row">
+                <div className="req-main" onClick={() => select(cid)}>
+                  <Avatar seed={store.partnerKeys.get(cid) ?? cid} {...pcfg(cid)} size={40} online={store.online.has(cid)} />
+                  <div className="peer-body">
+                    <div className="peer-top"><span className="peer-name">@{cid}</span></div>
+                    <div className="peer-bottom"><span className="peer-last">{lastPreview(cid)}</span></div>
+                  </div>
+                </div>
+                <div className="req-actions">
+                  <button className="primary sm" onClick={() => acceptRequest(cid)}>Accept</button>
+                  <button className="icon-btn sm" title="Delete" onClick={() => declineRequest(cid)}><IconPlus size={15} className="rot45" /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         <ul className="peers" style={q ? { display: "none" } : undefined}>
-          {convs.length === 0 && !adding && (
+          {convs.length === 0 && requestConvs.length === 0 && !adding && (
             <li className="peers-empty">
               <p>Quiet here.</p>
               <span>Start a chat or a group to begin.</span>
@@ -347,7 +411,10 @@ export function ChatList() {
         {activeConv && wsRef.current ? (
           <ChatView conv={activeConv} ws={wsRef.current} onBack={() => setActive(null)}
             onChange={bump} onVerify={() => activeConv.kind === "dm" && setVerifyPeer(activeConv.peer)}
-            onCall={p => callRef.current?.start(p)} />
+            onCall={p => callRef.current?.start(p)}
+            isRequest={activeConv.kind === "dm" && !store.accepted.has(active!)}
+            pendingAccept={store.pendingOut.has(active!)}
+            onAccept={() => acceptRequest(active!)} onDecline={() => declineRequest(active!)} />
         ) : (
           <div className="empty">
             <div className="empty-mark">sotto</div>
