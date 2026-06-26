@@ -6,7 +6,8 @@ import { verifyJwt } from "./auth.js";
 import { getUserId, getUsername } from "./keys.js";
 import {
   storeMessage, fetchInbox, deleteMessage, purgeExpired,
-  storeInvite, fetchInvites, clearInvites
+  storeInvite, fetchInvites, clearInvites,
+  storeAccept, fetchAccepts, clearAccepts
 } from "./messages.js";
 import { notifyUser } from "./push.js";
 import type { WsFrame, MessagePayload } from "../../shared/types.js";
@@ -60,6 +61,12 @@ export function attachWs(server: Server, db: Db, secret: string) {
           send(ws, { t: "group-invite", to: username, groupId: inv.groupId, name: inv.name, members: inv.members });
         }
         clearInvites(db, userId);
+        // flush request-accepts that arrived while this user was offline
+        for (const acceptorId of fetchAccepts(db, userId)) {
+          const acceptorName = getUsername(db, acceptorId);
+          if (acceptorName) send(ws, { t: "request-accept", to: username, from: acceptorName });
+        }
+        clearAccepts(db, userId);
         for (const m of fetchInbox(db, userId)) {
           const from = getUsername(db, m.senderId) ?? "?";
           send(ws, {
@@ -146,8 +153,16 @@ export function attachWs(server: Server, db: Db, secret: string) {
         }
         case "request-accept": {
           const recipientId = getUserId(db, frame.to);
-          const peer = recipientId ? online.get(recipientId) : null;
+          if (!recipientId) break;
+          const peer = online.get(recipientId);
           if (peer) send(peer.ws, { t: "request-accept", to: frame.to, from: conn.username });
+          else storeAccept(db, conn.userId, recipientId);  // flush when they reconnect
+          break;
+        }
+        case "read": {
+          const recipientId = getUserId(db, frame.to);
+          const peer = recipientId ? online.get(recipientId) : null;
+          if (peer) send(peer.ws, { t: "read", to: frame.to, from: conn.username, msgId: frame.msgId, groupId: frame.groupId });
           break;
         }
         case "edit": {

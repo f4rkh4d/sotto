@@ -91,6 +91,12 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
   const matches = chatQ.trim() ? all.filter(m => m.kind === "text" && m.text.toLowerCase().includes(chatQ.trim().toLowerCase())) : [];
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [all.length, typingSet.size]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "auto" }); }, [kbInset]);
+  // Tell the sender we have seen their latest message (DM read receipts).
+  useEffect(() => {
+    if (isRequest || isGroup) return;
+    for (let i = all.length - 1; i >= 0; i--) { if (!all[i].mine) { ws.sendRead(peer, all[i].id); break; } }
+    // eslint-disable-next-line
+  }, [all.length, conv.id]);
   useEffect(() => { if (matches.length) { const i = Math.min(matchIdx, matches.length - 1); scrollToMsg(matches[i].id); } /* eslint-disable-next-line */ }, [chatQ, matchIdx]);
   useEffect(() => { if (reactFor) { const h = () => setReactFor(null); window.addEventListener("click", h); return () => window.removeEventListener("click", h); } }, [reactFor]);
 
@@ -369,7 +375,10 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
                       {m.expiresAt && <span className="countdown"><IconTimer size={12} /> {secondsLeft(m.expiresAt, now)}s</span>}
                       {m.editedAt && <span className="bubble-edited">edited</span>}
                       <span className="bubble-time">{clockTime(m.createdAt)}</span>
-                      {m.mine && m.status && (m.status === "delivered" ? <IconChecks size={14} className="tick done" /> : <IconCheck size={14} className="tick" />)}
+                      {m.mine && m.status && (
+                        m.status === "read" ? <IconChecks size={14} className="tick read" />
+                        : m.status === "delivered" ? <IconChecks size={14} className="tick done" />
+                        : <IconCheck size={14} className="tick" />)}
                     </span>
                   </div>
                   <div className="msg-tools">

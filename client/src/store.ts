@@ -8,7 +8,7 @@ export interface ChatMessage {
   bytes?: Uint8Array;   // raw decrypted media, kept for persistence (image/voice)
   replyToId?: string;
   mine: boolean; secret: boolean; expiresAt: number | null; createdAt: number;
-  status?: "sent" | "delivered";
+  status?: "sent" | "delivered" | "read";
   editedAt?: number;    // set when the message text was edited
 }
 export interface Reaction { emoji: string; from: string; }

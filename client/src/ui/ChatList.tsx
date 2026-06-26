@@ -124,6 +124,16 @@ export function ChatList() {
       if (f.t === "request-accept" && f.from) {
         store.pendingOut.delete(f.from); store.accepted.add(f.from); bump();
       }
+      if (f.t === "read" && f.from) {
+        const cid = f.groupId ? groupConvId(f.groupId) : f.from;
+        const list = store.messages.get(cid);
+        const target = list?.find(x => x.id === f.msgId || f.msgId.startsWith(x.id + "#"));
+        if (list && target) {
+          // mark every message I sent up to the one they read as "read"
+          for (const m of list) if (m.mine && m.status && m.createdAt <= target.createdAt) m.status = "read";
+          bump();
+        }
+      }
       if (f.t === "edit" && f.from) {
         const cid = f.groupId ? groupConvId(f.groupId) : f.from;
         const list = store.messages.get(cid);
