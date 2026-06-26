@@ -49,6 +49,8 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
   const [matchIdx, setMatchIdx] = useState(0);
   const [sheetFor, setSheetFor] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [viewer, setViewer] = useState<string | null>(null);
+  const touchStart = useRef<{ x: number; y: number; el: HTMLElement | null }>({ x: 0, y: 0, el: null });
   const [atBottom, setAtBottom] = useState(true);
   const recRef = useRef<VoiceRecorder | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -237,13 +239,30 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
     return { who: m.mine ? "You" : "@" + m.from, body: m.kind === "image" ? "Photo" : m.kind === "voice" ? "Voice message" : m.text };
   }
 
-  function longPress(m: ChatMessage) {
+  // Combined touch gesture: long-press opens the action sheet, a short swipe-right
+  // starts a reply. Horizontal movement cancels the long-press timer.
+  function touchHandlers(m: ChatMessage) {
     if (!touch) return {};
     const clear = () => { if (lpTimer.current) { clearTimeout(lpTimer.current); lpTimer.current = null; } };
     return {
-      onTouchStart: () => { clear(); lpTimer.current = setTimeout(() => setSheetFor(m), 450); },
-      onTouchEnd: clear,
-      onTouchMove: clear
+      onTouchStart: (e: React.TouchEvent) => {
+        const t = e.touches[0];
+        touchStart.current = { x: t.clientX, y: t.clientY, el: e.currentTarget as HTMLElement };
+        clear(); lpTimer.current = setTimeout(() => setSheetFor(m), 450);
+      },
+      onTouchMove: (e: React.TouchEvent) => {
+        const t = e.touches[0]; const s = touchStart.current;
+        const dx = t.clientX - s.x, dy = t.clientY - s.y;
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) clear();
+        if (s.el && dx > 0 && Math.abs(dx) > Math.abs(dy)) s.el.style.transform = `translateX(${Math.min(dx, 70)}px)`;
+      },
+      onTouchEnd: (e: React.TouchEvent) => {
+        clear();
+        const t = e.changedTouches[0]; const s = touchStart.current;
+        const dx = t.clientX - s.x, dy = t.clientY - s.y;
+        if (s.el) { s.el.style.transition = "transform 0.18s var(--ease)"; s.el.style.transform = ""; setTimeout(() => { if (s.el) s.el.style.transition = ""; }, 200); }
+        if (dx > 60 && Math.abs(dx) > Math.abs(dy)) { setReplyTo(m); taRef.current?.focus(); }
+      }
     };
   }
 
@@ -339,11 +358,11 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
                 {isGroup && !m.mine && (
                   <span className="row-ava">{(!grouped || newDay) ? <Avatar seed={store.partnerKeys.get(m.from) ?? m.from} style={spp?.style} accent={spp?.accent} label={m.from} photoUrl={store.avatarPhotos.get(m.from)} size={28} /> : null}</span>
                 )}
-                <div className="bubble-wrap" {...longPress(m)}>
+                <div className="bubble-wrap" {...touchHandlers(m)}>
                   <div className={`bubble ${m.secret ? "secret" : ""} ${m.kind === "image" ? "has-image" : ""} ${m.kind === "voice" ? "has-voice" : ""}`}>
                     {showSender && <span className="bubble-sender">@{m.from}</span>}
                     {quote && <span className="quote"><b>{quote.who}</b>{quote.body}</span>}
-                    {m.kind === "image" && m.imageUrl && <img className="bubble-img" src={m.imageUrl} alt="" loading="lazy" />}
+                    {m.kind === "image" && m.imageUrl && <img className="bubble-img" src={m.imageUrl} alt="" loading="lazy" onClick={() => setViewer(m.imageUrl!)} />}
                     {m.kind === "voice" && m.imageUrl && <VoiceBubble src={m.imageUrl} duration={m.duration} seed={m.id} />}
                     {m.text && <span className="bubble-text">{chatQ.trim() ? highlight(m.text, chatQ.trim()) : m.text}</span>}
                     <span className="bubble-meta">
@@ -403,6 +422,13 @@ export function ChatView({ conv, ws, onChange, onVerify, onBack, onCall, isReque
 
       {!atBottom && (
         <button className="jump-bottom" onClick={jumpToBottom} aria-label="Scroll to latest"><IconChevDown size={20} /></button>
+      )}
+
+      {viewer && (
+        <div className="photo-viewer" onClick={() => setViewer(null)}>
+          <button className="icon-btn viewer-close" aria-label="Close"><IconClose size={22} /></button>
+          <img src={viewer} alt="" onClick={e => e.stopPropagation()} />
+        </div>
       )}
 
       {editing && (
